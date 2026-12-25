@@ -116,11 +116,12 @@ const SURF = {
     for (let j = 0; j < GV; j++) { const b = j * GV; let s = src[b] * r; for (let i = 0; i <= r; i++) s += src[b + i]; for (let i = 0; i < GV; i++) { t[b + i] = s / n; s += src[b + Math.min(GN, i + r + 1)] - src[b + Math.max(0, i - r)]; } }
     for (let i = 0; i < GV; i++) { let s = t[i] * r; for (let j = 0; j <= r; j++) s += t[j * GV + i]; for (let j = 0; j < GV; j++) { d[j * GV + i] = s / n; s += t[Math.min(GN, j + r + 1) * GV + i] - t[Math.max(0, j - r) * GV + i]; } } return d;
   },
-  /** How high the hills' shade reaches over every point for a sun in direction d: whatever stands lower is in shadow. One sweep, from the sun's side to the far side. */
-  shade(d) {
-    const S = this.SH || (this.SH = new Float32Array(GV * GV)), half = THREE.DataUtils.toHalfFloat, h = Math.hypot(d.x, d.z) || 1e-6, tan = Math.min(20, d.y / h), xMain = Math.abs(d.x) >= Math.abs(d.z), a = xMain ? d.x : d.z, b = xMain ? d.z : d.x, dir = a > 0 ? 1 : -1, slip = b / Math.abs(a), drop = CELL * Math.hypot(1, slip) * tan, sm = xMain ? 1 : GV, sn = xMain ? GV : 1;
+  /** How high the hills' shade reaches over every point for a sun in direction d: whatever stands lower is in shadow. One sweep, from the sun's side to the far side. ahead: only work it out, for a sky that comes later. */
+  shade(d, ahead) {
+    const key = [d.x, d.y, d.z].map(v => v.toFixed(3)).join(), A = this.next || (this.next = { key: '', S: null, u: null }), n2_ = GV * GV; if (!ahead && A.key === key) { [this.SH, A.S] = [A.S, this.SH]; [this.SU, A.u] = [A.u, this.SU]; A.key = ''; this.tS.image.data = this.SU; this.tS.needsUpdate = true; return; } if (ahead && (A.key === key || !this.tS)) return;
+    const S = ahead ? A.S || (A.S = new Float32Array(n2_)) : this.SH || (this.SH = new Float32Array(n2_)), half = THREE.DataUtils.toHalfFloat, h = Math.hypot(d.x, d.z) || 1e-6, tan = Math.min(20, d.y / h), xMain = Math.abs(d.x) >= Math.abs(d.z), a = xMain ? d.x : d.z, b = xMain ? d.z : d.x, dir = a > 0 ? 1 : -1, slip = b / Math.abs(a), drop = CELL * Math.hypot(1, slip) * tan, sm = xMain ? 1 : GV, sn = xMain ? GV : 1;
     for (let k = 0, m = dir > 0 ? GN : 0; k < GV; k++, m -= dir) for (let n = 0; n < GV; n++) { const o = m * sm + n * sn; if (!k) { S[o] = -999; continue; } const q = clamp(n + slip, 0, GN - 1e-3), n0 = q | 0, f = q - n0, p0 = (m + dir) * sm + n0 * sn, p1 = p0 + sn; S[o] = lerp(Math.max(S[p0], HGT[p0]), Math.max(S[p1], HGT[p1]), f) - drop; }
-    const u = this.SU || (this.SU = new Uint16Array(GV * GV)); for (let o = 0; o < u.length; o++) u[o] = half(clamp(S[o], -900, 2000));
+    const u = ahead ? A.u || (A.u = new Uint16Array(n2_)) : this.SU || (this.SU = new Uint16Array(n2_)); for (let o = 0; o < u.length; o++) u[o] = half(clamp(S[o], -900, 2000)); if (ahead) { A.key = key; return; }
     if (!this.tS) { const t = this.tS = new THREE.DataTexture(u, GV, GV, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; U.uSunH.value = t; } this.tS.needsUpdate = true;
   },
   /** Is the sun hidden by a hill at this point? */
@@ -149,12 +150,12 @@ const sunTimes = k => THREE.ShaderChunk.lights_fragment_begin.replace('getDirect
 const detUniforms = () => ({ uDet: U.uDet, uDetN: U.uDetN, uRelief: U.uRelief, uSunH: U.uSunH, uCloud: U.uCloud, uWind: U.uWind, uCloudK: U.uCloudK, uWet: U.uWet, uSunD: U.uSunD, uSunC: U.uSunC });
 /** For anything lit that stands in the world: hills throw their shade on it. Adds vWp, its place in the world. */
 function sunlit(sh) {
-  sh.uniforms.uSunH = U.uSunH;
-  sh.vertexShader = 'uniform sampler2D uSunH;\nvarying float vSunK;\nvarying vec3 vWp;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+  sh.uniforms.uSunH = U.uSunH; sh.uniforms.uHand = U.uHand;
+  sh.vertexShader = 'uniform sampler2D uSunH;\nuniform float uHand;\nvarying float vSunK;\nvarying vec3 vWp;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
   { vec4 wq = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     wq = instanceMatrix * wq;
   #endif
-    wq = modelMatrix * wq; vWp = wq.xyz; vSunK = smoothstep(-2.5, 3.5, wq.y - textureLod(uSunH, (wq.xz + 4100.0) / 8200.0, 0.0).r); }`);
+    wq = modelMatrix * wq; vWp = wq.xyz; vSunK = max(uHand, smoothstep(-2.5, 3.5, wq.y - textureLod(uSunH, (wq.xz + 4100.0) / 8200.0, 0.0).r)); }`);
   sh.fragmentShader = 'varying float vSunK;\nvarying vec3 vWp;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', sunTimes('vSunK'));
 }

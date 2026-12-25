@@ -10,14 +10,14 @@
 const EARTH = { snow: [0.78, 0.82, 0.9], sand: [0.47, 0.35, 0.22], grass: [0.27, 0.225, 0.15], pine: [0.19, 0.15, 0.105], rain: [0.16, 0.115, 0.075], road: [0.27, 0.26, 0.245] };
 /** Kinds of puff: colour (null: the ground's), cover, growth in metres a second for each metre of size, drag, lift (metres a second a second). */
 const PUFFS = {
-  dust: { c: null, a: 0.42, grow: 0.9, drag: 1.7, lift: 0.5 }, spray: { c: [0.86, 0.9, 0.94], a: 0.5, grow: 1.1, drag: 1.3, lift: -6 }, vapour: { c: [0.9, 0.92, 0.95], a: 0.34, grow: 0.7, drag: 0, lift: 0 }, trail: { c: [0.72, 0.72, 0.73], a: 0.5, grow: 1.3, drag: 2.5, lift: 0.5 },
+  dust: { c: null, a: 0.42, grow: 0.9, drag: 1.7, lift: 0.5 }, wash: { c: null, a: 1.5, grow: 0.8, drag: 1.5, lift: 0.35 }, mist: { c: [0.86, 0.9, 0.94], a: 1.2, grow: 0.9, drag: 1.4, lift: -0.8 }, spray: { c: [0.86, 0.9, 0.94], a: 0.5, grow: 1.1, drag: 1.3, lift: -6 }, vapour: { c: [0.9, 0.92, 0.95], a: 0.34, grow: 0.7, drag: 0, lift: 0 }, trail: { c: [0.72, 0.72, 0.73], a: 0.5, grow: 1.3, drag: 2.5, lift: 0.5 },
   smoke: { c: [0.2, 0.195, 0.19], a: 0.6, grow: 0.8, drag: 1.6, lift: 1.4 }, gun: { c: [0.62, 0.61, 0.59], a: 0.55, grow: 1.4, drag: 3.2, lift: 0.7 }, leaf: { c: [0.1, 0.12, 0.05], a: 0.45, grow: 0.8, drag: 2.4, lift: -1 },
 };
 
 const GLSL_PUFF_F = `
 uniform sampler2D uPuff; uniform vec3 uSunV, uUpV, uSunL, uAmb, uAmbD, uSkyL; varying vec2 vUv, vRot; varying vec4 vC; varying vec3 vK;
 void main() { // a lump of smoke lit from the sun's side; where it is hot it shines by itself
-  vec4 t = texture2D(uPuff, vUv); float a = t.r * vC.a * smoothstep(-0.05, 0.55, vK.y); if (a < 0.004) discard;
+  vec4 t = texture2D(uPuff, vUv); float a = min(1.0, t.r * vC.a * smoothstep(-0.05, 0.55, vK.y)); if (a < 0.004) discard;
   vec2 m = t.gb * 2.0 - 1.0; vec3 n = normalize(vec3(m.x * vRot.x - m.y * vRot.y, m.x * vRot.y + m.y * vRot.x, 0.7)); float l = clamp(dot(n, uSunV) * 0.62 + 0.38, 0.0, 1.0), h = clamp(vK.x * (0.4 + 0.85 * t.a), 0.0, 1.3);
   vec3 c = vC.rgb * (mix(uAmbD, uAmb, 0.5 + 0.5 * dot(n, uUpV)) * (0.75 + 0.35 * t.a) + uSunL * l * l * (0.5 + 0.6 * t.a)); c = mix(c, uSkyL, vK.z);
   float g = smoothstep(0.22, 0.75, h); vec3 e = (vec3(1.0, 0.27, 0.045) * g * 3.2 + vec3(1.0, 0.7, 0.32) * pow(max(h - 0.55, 0.0), 2.0) * 26.0) * (1.0 - 0.8 * vK.z); gl_FragColor = vec4((c + e) * a, a * (1.0 - 0.5 * g));
@@ -29,7 +29,7 @@ void face(vec3 at, float size, float turn, float cell, float ground) { // a squa
 }`;
 
 const AIR = {
-  N: 460, NC: 30, SM: 20, FL: 6, ready: false, P: [], h: 0, list: [], cols: [], war: [], warT: 5, k: { snow: 0, rain: 0, blow: 0 }, now: { snow: 0, rain: 0, blow: 0 }, boltT: 0, bits: [], burning: [], amb: null, chirpT: 3, vx: 0, vy: 0, vz: 0,
+  N: 460, NC: 30, SM: 20, FL: 6, ready: false, P: [], h: 0, list: [], cols: [], war: [], warT: 5, k: { snow: 0, rain: 0, blow: 0 }, now: { snow: 0, rain: 0, blow: 0 }, boltT: 9, bits: [], burning: [], amb: null, chirpT: 3, vx: 0, vy: 0, vz: 0,
 
   // ---- Building it ----
   /** Four lumps of cloud on one sheet: r how thick, g and b which way the surface leans, a how deep in the lump. */
@@ -169,8 +169,8 @@ void main() { float k = 0.8 + 0.4 * aR.w; vec3 o = aR.xyz * uBox + uFall * (uT *
   },
   /** Lightning in a storm: the sky lights up, a bolt stands far off, and the thunder comes when sound would. */
   thunder(dt, x, y, z) {
-    if (this.storm && vr() < dt * 0.11) { this.boltT = 0.4; const a = vr() * TAU, d = 700 + vr() * 1900; let px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = 1300; const g = Math.max(0, heightAt(px, pz)); for (let i = 0; i < 13 && py > g; i++) { const nx = px + (vr() - 0.5) * 90, nz = pz + (vr() - 0.5) * 90, ny = Math.max(g, py - 60 - vr() * 90); FX.beam(px, py, pz, nx, ny, nz, 1.6, FXC.white, 0.32, 3); if (vr() < 0.3) FX.beam(nx, ny, nz, nx + (vr() - 0.5) * 220, ny - 90, nz + (vr() - 0.5) * 220, 0.8, FXC.white, 0.2, 1.6); px = nx; py = ny; pz = nz; } thump(d, 0.5); }
-    this.boltT = Math.max(0, this.boltT - dt); const f = this.boltT > 0 ? (vr() < 0.6 ? this.boltT * 2 : 0.1) : 0; U.uFlash.value = f; if (f) { WORLD.sun.intensity += f * 4; WORLD.hemi.intensity += f * 2; }
+    this.boltT += dt; if (this.storm && this.boltT > 2 && vr() < dt * 0.11) { this.boltT = 0; const a = vr() * TAU, d = 700 + vr() * 1900; let px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = 1300; const g = Math.max(0, heightAt(px, pz)); for (let i = 0; i < 13 && py > g; i++) { const nx = px + (vr() - 0.5) * 90, nz = pz + (vr() - 0.5) * 90, ny = Math.max(g, py - 60 - vr() * 90); FX.beam(px, py, pz, nx, ny, nz, 1.6, FXC.white, 0.32, 3); if (vr() < 0.3) FX.beam(nx, ny, nz, nx + (vr() - 0.5) * 220, ny - 90, nz + (vr() - 0.5) * 220, 0.8, FXC.white, 0.2, 1.6); px = nx; py = ny; pz = nz; } thump(d, 0.5); }
+    const f = 0.8 * boltGlow(this.boltT); U.uFlash.value = f; if (f) { WORLD.sun.intensity += f * 4; WORLD.hemi.intensity += f * 2; }
   },
   /** The rest of the battle: shells that fall where nobody plays, seen from afar. `war`: places [x, z, how wide]. */
   battle(dt, x, y, z) {
@@ -179,7 +179,7 @@ void main() { float k = 0.8 + 0.4 * aR.w; vec3 o = aR.xyz * uBox + uFall * (uT *
   /** What the country sounds like: wind, rain, surf, running water, leaves, birds and insects. */
   hear(dt, x, y, z) {
     if (!SND.ready) return; const ac = audio.ac, t = ac.currentTime; let A = this.amb; if (!A) { A = this.amb = {}; for (const [k, f, q, ty] of [['wind', 320, 0.4, 'lowpass'], ['air', 2400, 0.5, 'bandpass'], ['water', 760, 0.5, 'bandpass']]) { const n = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = SND.noise; n.loop = true; b.type = ty; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; n.connect(b); b.connect(g); g.connect(SND.bus); n.start(0, vr()); A[k] = { b, g }; } }
-    this.hearT = (this.hearT || 0) - dt; if (this.hearT > 0) return; this.hearT = 0.12; const on = muted || GFX.fade > 0.9 ? 0 : 1, foot = GAME.you && GAME.you.kind === 'foot', k = on * (foot ? 1 : 0.4), h = Math.max(0, y - Math.max(0, heightAt(x, z))), wood = REG.at(REG.wood, x, z) * smooth(60, 12, h), N = this.now, S = (p, v, c) => p.setTargetAtTime(v, t, c || 0.4), s1 = 0.5 + 0.5 * Math.sin(U.uTime.value * 0.37) * Math.sin(U.uTime.value * 0.13 + 1);
+    const still = !!(RUN && RUN.menu); if (still !== this.still) { this.still = still; this.hearT = 0; } /* a pause is quiet */ this.hearT = (this.hearT || 0) - dt; if (this.hearT > 0) return; this.hearT = 0.12; const on = muted || still || GFX.fade > 0.9 ? 0 : 1, foot = GAME.you && GAME.you.kind === 'foot', k = on * (foot ? 1 : 0.4), h = Math.max(0, y - Math.max(0, heightAt(x, z))), wood = REG.at(REG.wood, x, z) * smooth(60, 12, h), N = this.now, S = (p, v, c) => p.setTargetAtTime(v, t, c || 0.4), s1 = 0.5 + 0.5 * Math.sin(U.uTime.value * 0.37) * Math.sin(U.uTime.value * 0.13 + 1);
     S(A.wind.g.gain, k * (0.05 + 0.1 * REG.at(REG.snow, x, z) + 0.09 * N.blow + 0.05 * N.rain + 0.06 * smooth(20, 200, h)) * (0.5 + s1)); S(A.wind.b.frequency, 220 + 320 * s1 + 260 * N.blow); S(A.air.g.gain, k * (0.1 * N.rain + 0.022 * wood * (0.6 + 0.8 * s1) + 0.03 * N.blow)); S(A.air.b.frequency, 2100 + 1500 * N.rain);
     const surf = z > 2300 ? smooth(500, 40, Math.abs(z - 2980)) * smooth(120, 10, h) : 0, near = z < 2700 ? smooth(150, 40, Math.abs(x - FIELD.river(z))) * smooth(90, 8, h) : 0; S(A.water.g.gain, k * (0.09 * surf * (0.45 + 0.55 * Math.sin(U.uTime.value * 0.62)) + 0.045 * near)); S(A.water.b.frequency, 520 + 380 * near + 200 * s1);
     this.chirpT -= 0.12; if (this.chirpT > 0 || !k || wood < 0.25 || U.uDay.value < 0.5) return; this.chirpT = 1.2 + vr() * 5; SND.v = k * (0.5 + 0.5 * vr()); SND.p = vr() * 1.4 - 0.7; if (REG.at(REG.rain, x, z) > 0.5) { if (vr() < 0.55) for (let i = 0; i < 9; i++) blip(4700 + 60 * i, 0.035, 'triangle', 0.018, 4500, i * 0.055); else { const f = 700 + vr() * 500; blip(f, 0.32, 'sine', 0.05, f * 1.7); blip(f * 1.5, 0.26, 'sine', 0.04, f * 0.9, 0.36); } } else { const f = 2500 + vr() * 1500, n = 2 + vr() * 4 | 0; for (let i = 0; i < n; i++) blip(f * (1 + 0.12 * (vr() - 0.5)), 0.07 + 0.05 * vr(), 'sine', 0.035, f * (0.8 + 0.5 * vr()), i * (0.11 + 0.04 * vr())); } SND.v = 1; SND.p = 0;

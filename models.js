@@ -24,7 +24,7 @@ class Model {
   flame(parent, x, y, z, r, color) { const m = new THREE.Mesh(flameGeo(), glowMat(color, 1.6)), c = new THREE.Mesh(flameGeo(), glowMat(0xffffff, 1.2)); const g = grp(parent, x, y, z); g.add(m, c); c.scale.set(0.5, 0.5, 0.6); g.visible = false; this.flames.push({ g, r }); return g; }
   /** Length of the exhaust flames, metres. */
   burn(len) { for (const f of this.flames) { const k = len * (0.85 + 0.3 * vr()); f.g.visible = len > 0.05; f.g.scale.set(f.r, f.r, Math.max(0.01, k)); } }
-  rotor(parent, x, y, z, r, blades, color, o = {}) { const g = grp(parent, x, y, z), b = grp(g); piece('rotor:' + r + ':' + blades, k => { for (let i = 0; i < blades; i++) k.box(r * 0.94, r * 0.03, r * 0.16, r * 0.5 * Math.cos(i * TAU / blades), 0, -r * 0.5 * Math.sin(i * TAU / blades), '#8fa6dc', { ry: i * TAU / blades, edge: 0.5, rx: 0 }); }, this.m, b).castShadow = false; const d = new THREE.Mesh(discGeo(), glowMat(color, 0.16)); d.scale.setScalar(r); g.add(d); if (o.rx) g.rotation.x = o.rx; this.rotors.push({ b, d, dir: o.dir || 1 }); return g; }
+  rotor(parent, x, y, z, r, blades, color, o = {}) { const g = grp(parent, x, y, z), b = grp(g); piece('rotor:' + r + ':' + blades, k => { for (let i = 0; i < blades; i++) k.box(r * 0.94, r * 0.03, r * 0.16, r * 0.5 * Math.cos(i * TAU / blades), 0, -r * 0.5 * Math.sin(i * TAU / blades), '#8fa6dc', { ry: i * TAU / blades, edge: 0.5, rx: 0 }); }, this.m, b).castShadow = false; const d = new THREE.Mesh(discGeo(), glowMat(color, 0.16, { fog: false })); d.scale.setScalar(r); g.add(d); if (o.rx) g.rotation.x = o.rx; this.rotors.push({ b, d, dir: o.dir || 1 }); return g; }
   spin(dt, rate) { for (const r of this.rotors) { r.b.rotation.y += r.dir * rate * dt; r.d.material.opacity = clamp(rate / 30, 0, 1); } }
   /** The dark under a machine that stands on the ground, w by l metres: it stays when the sun is behind a hill. */
   shadow(w, l) { const s = new THREE.Mesh(padGeo(), _shadeM || (_shadeM = Object.assign(new THREE.MeshBasicMaterial({ color: 0x000000, map: underTex(), transparent: true, opacity: 0.8, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { userData: { shared: true } }))); s.scale.set(w * 1.5, 1, l * 1.35); s.position.y = 0.045; s.renderOrder = -1; this.g.add(s); this.under = s; return s; }
@@ -254,7 +254,7 @@ const _gateG = {};
 function gateModel(kind, R, color) {
   const C = CURVES[kind], key = kind + R; if (!_gateG[key]) { _gateG[key] = new THREE.TubeGeometry(new Curve3(C.f, R, C.turn), 128, R * 0.018 + 0.09, 6, true); _gateG[key].userData.shared = true; }
   const g = new THREE.Group(), m = glowMat(color, 1.5, { blending: THREE.NormalBlending, transparent: false, depthWrite: true }), o = new THREE.Mesh(_gateG[key], m), e = textPlate(C.eq, color); g.add(o); e.position.y = R * (kind === 'heart' ? 0.9 : 1.05) + 1.6 + R * 0.12; e.scale.setScalar(1 + R * 0.16); g.add(e);
-  const fill = new THREE.Mesh(new THREE.CircleGeometry(R * 0.96, 40), glowMat(color, 0.05)); g.add(fill); return { g, m, e, fill, R, set(c, k) { m.color.set(c).multiplyScalar(k); fill.material.color.set(c).multiplyScalar(0.05 * k); } };
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(R * 0.96, 40), glowMat(color, 0.05, { fog: false })); g.add(fill); return { g, m, e, fill, R, set(c, k) { m.color.set(c).multiplyScalar(k); fill.material.color.set(c).multiplyScalar(0.05 * k); } };
 }
 const _plates = {};
 /** Writes maths with the part after each ^ (up to the next space) small and raised. */

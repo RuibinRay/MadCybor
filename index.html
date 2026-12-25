@@ -111,24 +111,25 @@ function fit() {
   canvas.width = Math.round(W * r); canvas.height = Math.round(H * r); for (const el of [canvas, glCanvas, wrap]) { el.style.width = cw + 'px'; el.style.height = ch + 'px'; }
   wrap.style.marginTop = Math.max(0, Math.floor((ih - ch) / 2)) + 'px'; ctx.setTransform(r, 0, 0, r, 0, 0); GFX.resize(cw, ch);
 }
-addEventListener('resize', fit);
+addEventListener('resize', () => { fit(); if (playing() && matchMedia('(orientation: portrait) and (pointer: coarse)').matches) RUN.pause(); }); // a phone held upright only shows the words to turn it: the game waits
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // back from the other map by the browser's own arrow: start clean
 
 // ---- Sound and keys ----
 function setMuted(m) { muted = !!m; if (audio) audio.out.gain.value = muted ? 0 : tune.volume; }
 function startAudio() {
-  if (audio) { if (audio.ac.state === 'suspended' && audio.ac.resume) audio.ac.resume(); return; }
+  if (audio) { if ((audio.ac.state === 'suspended' || audio.ac.state === 'interrupted') && audio.ac.resume) audio.ac.resume(); return; }
   try { const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)(), out = ac.createGain(), lim = ac.createDynamicsCompressor(); out.connect(lim); lim.connect(ac.destination); audio = { ac, out }; setMuted(muted); sndInit(); } catch (e) { audio = null; }
 }
 const OURS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Backspace', 'Slash', 'Quote'];
-addEventListener('keydown', e => { startAudio(); if (OURS.includes(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey || e.altKey) return; if (!e.repeat || !playing() && e.code.startsWith('Arrow')) hit.add(e.code); down.add(e.code); });
+addEventListener('keydown', e => { startAudio(); if (OURS.includes(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey || e.altKey) return; if (!e.repeat || !playing() && e.code.startsWith('Arrow')) hit.add(e.code); if (!e.repeat || !['Enter', 'NumpadEnter', 'Space'].includes(e.code)) down.add(e.code); });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => { down.clear(); MOUSE.b[0] = MOUSE.b[1] = MOUSE.b[2] = false; });
-document.addEventListener('visibilitychange', () => { const off = document.visibilityState === 'hidden'; if (off && playing()) RUN.pause(); if (audio && !window.GAME_AUDIO) { if (off) audio.ac.suspend(); else audio.ac.resume(); } });
+document.addEventListener('visibilitychange', () => { const off = document.visibilityState === 'hidden'; if (off && playing()) RUN.pause(); if (off && scene !== 'boot' && UI.scr === 'settings') save(); if (audio && !window.GAME_AUDIO) { if (off) audio.ac.suspend(); else audio.ac.resume(); } });
 /** On a phone: the whole screen, on its side, where the browser allows it. */
 function bigScreen() { const d = document.documentElement; if (document.fullscreenElement || !d.requestFullscreen) return; try { const p = d.requestFullscreen({ navigationUI: 'hide' }); if (p && p.then) p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (e) { /* stays as it is */ } }
 
 // ---- The loop: the game moves in fixed steps, the picture falls between them ----
-function step() { if (hit.has('KeyM')) { setMuted(!muted); hit.delete('KeyM'); toast(muted ? 'SOUND OFF' : 'SOUND ON'); if (scene === 'play') say(muted ? 'SOUND OFF' : 'SOUND ON', 1); } simT += STEP; if (scenes[scene]) { readInput(STEP); scenes[scene].update(STEP); } hit.clear(); }
+function step() { if (hit.has('KeyM')) { setMuted(!muted); hit.delete('KeyM'); const s = muted ? 'SOUND OFF' : 'SOUND ON'; if (playing()) say(s, 1); else toast(s); } simT += STEP; if (scenes[scene]) { readInput(STEP); scenes[scene].update(STEP); } hit.clear(); }
 let last = clock.now(), acc = 0, ALPHA = 1, frameAt = 0;
 function drawFrame() { if (!scenes[scene]) return; const t = simT + ALPHA * STEP, dt = clamp(t - drawnT, 0, 0.1); drawnT = t; UI.dt = dt; scenes[scene].draw(ALPHA, dt); }
 function tick() { const now = clock.now(); acc += Math.min(now - last, 0.25); last = now; while (acc >= STEP) { step(); acc -= STEP; } ALPHA = acc / STEP; drawFrame(); }
@@ -138,17 +139,22 @@ window.game = { get scene() { return scene; }, get state() { return state; }, pr
 
 // ---- Start: build the island, a slice at a time so that the bar can move ----
 const SAYS = MAP.field ? ['UNFOLDING THE LAND', 'FILLING THE RIVER', 'LAYING THE ROADS', 'PLANTING THE FORESTS', 'DIGGING THE TRENCHES', 'SHARPENING PENCILS'] : ['RAISING THE LAND', 'FILLING THE SEA', 'LAYING THE ROADS', 'LIGHTING THE CITY', 'DIGGING THE CAVES', 'SHARPENING PENCILS'];
+/** The land stands: what comes on later is readied now, with the bar still up. If that fails, the game starts without it. */
 function ready() {
-  load(); SHOT.init(GFX.world); VEC.init(GFX.world); PICK.init(GFX.world); setTravel(); GFX.applySettings({ preset: SAVE.opts.preset }); GFX.warm(); GAME.fresh(); const s = params.get('scene'), m = clamp(+(params.get('m') || 0) | 0, 0, EXAMS.length - 1);
+  load(); SHOT.init(GFX.world); VEC.init(GFX.world); PICK.init(GFX.world); setTravel(); GFX.applySettings({ preset: SAVE.opts.preset }); const work = GFX.warm(!MANUAL), go = () => { try { return work.next(); } catch (e) { console.warn('warm-up', e); return { done: true }; } };
+  if (MANUAL || CHEAP) { while (!go().done); opening(); } else (function slice() { const t = performance.now(); let r; do r = go(); while (!r.done && performance.now() - t < 34); if (r.done) { bootAt(1, 'READY'); setTimeout(opening, 30); } else { bootAt(0.86 + 0.14 * r.value, SAYS[5]); setTimeout(slice, 0); } })();
+}
+function opening() {
+  GAME.fresh(); const s = params.get('scene'), m = clamp(+(params.get('m') || 0) | 0, 0, EXAMS.length - 1);
   if (s === 'play') startRun(params.get('range') ? RANGE : EXAMS[m]); else if (s === 'figures') scene = 'figures'; else { scene = 'title'; UI.scr = 'title'; musicPlay('menu'); }
-  const b = document.getElementById('boot'); b.classList.add('off'); setTimeout(() => b.remove(), 400); last = clock.now(); if (MANUAL) drawFrame(); else { requestAnimationFrame(frame); setInterval(timer, 50); }
+  last = clock.now(); drawFrame(); if (!MANUAL) { GFX.guess(); requestAnimationFrame(frame); setInterval(timer, 50); } const b = document.getElementById('boot'); b.classList.add('off'); setTimeout(() => b.remove(), 400);
 }
 if (document.getElementById('boot').dataset.failed) { /* a file is missing: its message stays up, and a tap or Enter loads the page again */ }
 else if (!GFX.init(glCanvas)) document.getElementById('bootsay').textContent = 'THIS GAME DRAWS IN 3D, AND THIS BROWSER HAS WEBGL TURNED OFF';
 else {
   FX.init(GFX.world); fit(); const work = WORLD.build(GFX.world, GFX.renderer);
   if (MANUAL || CHEAP) { for (const p of work) bootAt(p); ready(); }
-  else (function slice() { const t = performance.now(); let r; do r = work.next(); while (!r.done && performance.now() - t < 34); if (r.done) { bootAt(1, 'READY'); setTimeout(ready, 30); } else { bootAt(r.value, SAYS[Math.min(5, Math.floor(r.value * 6))]); setTimeout(slice, 0); } })();
+  else (function slice() { const t = performance.now(); let r; do r = work.next(); while (!r.done && performance.now() - t < 34); if (r.done) setTimeout(ready, 0); else { bootAt(0.86 * r.value, SAYS[Math.min(4, Math.floor(r.value * 5))]); setTimeout(slice, 0); } })();
 }
 </script>
 </body>

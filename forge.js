@@ -8,7 +8,8 @@
 
 // Numbers every shader in the world reads. world.js sets them each frame.
 const U = {
-  uTime: { value: 0 }, uNeon: { value: 1 }, uFoe: { value: 0.7 }, uInside: { value: 0 }, uSeaT: { value: 0 }, uSeaK: { value: 1 }, uStars: { value: 1 }, uFlash: { value: 0 },
+  uTime: { value: 0 }, uNeon: { value: 1 }, uFoe: { value: 0.7 }, uInside: { value: 0 }, uHand: { value: 0 }, // uHand: 1 while what you hold is drawn, which stands in no hill's shade
+  uSeaT: { value: 0 }, uSeaK: { value: 1 }, uStars: { value: 1 }, uFlash: { value: 0 },
   uSkyT: { value: new THREE.Color() }, uSkyM: { value: new THREE.Color() }, uSkyL: { value: new THREE.Color() }, uFogD: { value: 0.0002 },
   uSunD: { value: new THREE.Vector3(0.4, 0.7, 0.3).normalize() }, uSunC: { value: new THREE.Color() },
   // Surfaces (surface.js draws them): soft noise, the ten ground materials and their bumps, ripples, clouds, the land's slopes, and how high the hills' shade reaches.

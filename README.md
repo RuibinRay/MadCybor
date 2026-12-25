@@ -30,9 +30,9 @@ Or download the folder and open `index.html` in a browser (Chrome or Edge). Ther
 | Map | Tab | Create |
 | Pause | Esc | Options |
 
-On a phone, turn it sideways: the left thumb moves, the right thumb looks, and the buttons are on the right. The controller and the phone buttons have not been tried on real devices yet.
+On a phone, turn it sideways: the left thumb moves, the right thumb looks, and the buttons are on the right. If a car or the tank is stuck, RESET puts it back on level ground. The controller and the phone buttons have not been tried on real devices yet.
 
-If it runs slow, open SETTINGS and set GRAPHICS to MEDIUM or LOW.
+GRAPHICS starts on AUTO, which lowers the picture quality by itself on a slow computer. If the game still runs slow, open SETTINGS and set GRAPHICS to MEDIUM or LOW. SETTINGS also has LOOK SPEED, for mouse, stick and finger, and TOUCH BUTTONS, to show the phone buttons always or never.
 
 ## What is in it
 

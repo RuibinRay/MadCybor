@@ -32,6 +32,7 @@ window.CONFIG = {
   shell_speed: { value: 210, min: 80, max: 400, step: 10 },
   shell_reload: { value: 1.5, min: 0.3, max: 4, step: 0.1 },
   shell_damage: { value: 120, min: 20, max: 400, step: 10 },
+  range_keep: { value: 2, min: 0, max: 8, step: 0.25 }, // seconds the gun stays laid for an enemy's distance after the circle has left it, so that you can aim ahead
 
   // Boat
   boat_speed: { value: 42, min: 15, max: 80, step: 1 },
@@ -49,6 +50,7 @@ window.CONFIG = {
   gunship_accel: { value: 1.7, min: 0.5, max: 6, step: 0.1 },
   seeker_turn: { value: 1.7, min: 0.4, max: 4, step: 0.1 },
   lock_time: { value: 1.0, min: 0.2, max: 3, step: 0.1 },
+  lock_switch: { value: 0.35, min: 0, max: 2, step: 0.05 }, // seconds the circle rests on another target before the seekers change over to it
   air_near: { value: 0.35, min: 0, max: 1, step: 0.05 }, // in the air: how much nearer counts against closer to the nose (radians a kilometre)
 
   // How much each machine can take, and what its weapons do. All invented.
@@ -59,6 +61,7 @@ window.CONFIG = {
   jet_hp: { value: 300, min: 60, max: 900, step: 10 },
   gunship_hp: { value: 420, min: 100, max: 1500, step: 20 },
   drone_hp: { value: 60, min: 10, max: 300, step: 5 },
+  drone_wide: { value: 0.045, min: 0, max: 0.2, step: 0.005 }, // how far shots go wide of a drone at speed, on the field (m for each m/s)
   gun_damage: { value: 11, min: 2, max: 40, step: 1 }, // one pulse bolt from a machine
   dart_damage: { value: 130, min: 20, max: 400, step: 10 }, // a seeker
   cube_damage: { value: 110, min: 20, max: 400, step: 10 }, // a drone's logic cube
@@ -85,12 +88,17 @@ window.CONFIG = {
   // The enemy's machines: how much they take
   trooper_hp: { value: 60, min: 10, max: 300, step: 5 },
   skitter_hp: { value: 22, min: 5, max: 100, step: 1 },
+  skitter_leap: { value: 15, min: 8, max: 26, step: 0.5 }, // how fast it jumps at you (m/s)
   sentry_hp: { value: 170, min: 40, max: 800, step: 10 },
   moth_hp: { value: 45, min: 10, max: 300, step: 5 },
+  moth_turns: { value: 0.7, min: 0, max: 3, step: 0.05 }, // when one drone opens fire, the others wait this long (s): a swarm never fires as one
   moth_wide: { value: 0.02, min: 0, max: 0.1, step: 0.005 }, // how far their shots go wide of something fast, on the field (m for each m/s)
+  boat_wide: { value: 0.11, min: 0, max: 0.3, step: 0.01 }, // the same for a boat, on both maps: she is far bigger than a car
   mend_share: { value: 0.22, min: 0, max: 1, step: 0.01 }, // how much of its hull a machine gets back from a repair it drives through
   raider_hp: { value: 120, min: 30, max: 600, step: 10 },
+  raider_turns: { value: 0.5, min: 0, max: 3, step: 0.05 }, // when one raider or hauler opens fire, the others of its kind wait this long (s)
   hauler_hp: { value: 260, min: 50, max: 1200, step: 10 },
+  hauler_blind: { value: 17, min: 0, max: 40, step: 1 }, // closer than this behind a hauler, its gun cannot reach you (m)
   ntank_hp: { value: 340, min: 80, max: 1500, step: 10 },
   njet_hp: { value: 130, min: 30, max: 800, step: 10 },
   nboat_hp: { value: 300, min: 60, max: 1500, step: 10 },
@@ -129,6 +137,10 @@ window.CONFIG = {
   foe_share: { value: 0.6, min: 0, max: 1, step: 0.05 }, // how often a big enemy gun picks a friend's tank instead of you
   field_gun_hp: { value: 330, min: 80, max: 3000, step: 10 }, // the lighter gun dug in on land
   foe_sight: { value: 1, min: 0.3, max: 2, step: 0.05 },
+  near_miss: { value: 9, min: 0, max: 30, step: 1 }, // your shots landing this close wake somebody who has not seen you (m)
+  reset_room: { value: 22, min: 0, max: 60, step: 2 }, // metres of free way ahead that a place needs, so that R may bring you back to it
+  reset_flat: { value: 0.82, min: 0, max: 1, step: 0.02 }, // how level that place must be: 1 is flat, 0.82 is a slope of 35 degrees
+  reset_cover: { value: 2, min: 0, max: 8, step: 0.5 }, // seconds the enemy holds its fire after you are put back
   wood_hides: { value: 45, min: 5, max: 300, step: 5 }, // metres of wood in the way that hide you from an enemy, and an enemy from you
   up_engine: { value: 0.05, min: 0, max: 0.2, step: 0.01 }, // what one engine upgrade adds
   up_armour: { value: 0.15, min: 0, max: 0.4, step: 0.01 },
@@ -156,6 +168,8 @@ window.CONFIG = {
   bloom: { value: 0.42, min: 0, max: 1.5, step: 0.02 },
   fog: { value: 1, min: 0, max: 3, step: 0.05 },
   vectors: { value: 1, min: 0, max: 1, step: 1 }, // the arrows drawn on your machine
-  auto_fps_low: { value: 50, min: 25, max: 100, step: 1 },
-  auto_fps_high: { value: 57, min: 30, max: 140, step: 1 },
+  auto_fps_low: { value: 50, min: 25, max: 100, step: 1 }, // AUTO graphics: below this many pictures a second it looks for the reason
+  auto_fps_high: { value: 57, min: 30, max: 140, step: 1 }, // and above this many it brings sharpness back
+  auto_share: { value: 0.6, min: 0.3, max: 0.95, step: 0.05 }, // drawing counts as the reason when it takes this share of the time
+  auto_first: { value: 11, min: 3, max: 30, step: 1 }, // what one picture should cost at the start, in milliseconds
 };

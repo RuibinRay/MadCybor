@@ -49,7 +49,7 @@ const RAY = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, box: null, land: fals
 /** The first solid thing along a ray. Returns how far, or max; the point, its normal and its block are in RAY. */
 function rayWorld(ox, oy, oz, dx, dy, dz, max) {
   let hit = max; RAY.box = null; RAY.land = false;
-  for (let i = 0, t = 0; i < 200 && t < max; i++) { const g = gapAt(ox + dx * t, oy + dy * t, oz + dz * t); if (g < 0.05) { hit = t; RAY.land = true; break; } t += Math.max(g, 0.1); }
+  for (let i = 0, t = 0; i < 900 && t < max; i++) { const g = gapAt(ox + dx * t, oy + dy * t, oz + dz * t); if (g < 0.05) { hit = t; RAY.land = true; break; } t += Math.max(g, 0.1 + t * 0.0015); } /* longer steps far out, or a low ray would never get there */
   const S = BOX.S, q = ++BOX.stamp, sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1; let i = Math.floor(ox / S), j = Math.floor(oz / S), tx = Math.abs(dx) < 1e-9 ? 1e9 : ((i + (sx > 0 ? 1 : 0)) * S - ox) / dx, tz = Math.abs(dz) < 1e-9 ? 1e9 : ((j + (sz > 0 ? 1 : 0)) * S - oz) / dz, at = 0;
   const ax = Math.abs(dx) < 1e-9 ? 1e9 : S / Math.abs(dx), az = Math.abs(dz) < 1e-9 ? 1e9 : S / Math.abs(dz);
   while (at < hit) {
@@ -250,6 +250,8 @@ void main() {
     if (k.gleam) { const R = mulberry(64), hue = [0x19e3ff, 0xff2bd6, 0xffb020, 0x8a5bff, 0x24ffb0, 0xffffff]; for (let i = 0; i < 70; i++) { const a = R() * TAU, e = 0.02 + 0.32 * R() * R(), o = new THREE.Mesh(new THREE.PlaneGeometry(1.2 + R() * 5, 0.6 + R() * 2.2), E(hue[Math.floor(R() * 6)], (1.2 + 3 * R()) * k.gleam)); o.position.set(Math.cos(a) * 50, 50 * e, Math.sin(a) * 50); o.lookAt(0, 0, 0); S.add(o); } } // the lights of a town along the horizon
     const pm = this.pm || (this.pm = new THREE.PMREMGenerator(this.renderer)), old = this.renderer.getRenderTarget(); const t = pm.fromScene(S, 0.012).texture; this.renderer.setRenderTarget(old); S.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); return (this.envs[name] = t);
   },
+  /** Works out a sky ahead of time, for one that changes in the middle of a fight. */
+  readySky(name) { const k = SKIES[name]; if (!k) return; this.makeEnv(name); SURF.shade(new THREE.Vector3(...k.dir).normalize(), true); },
   /** Changes the hour or the weather. */
   setSky(name) { const k = SKIES[name] || SKIES.night; this.sky0 = name; this.skyK = k; U.uSkyT.value.set(k.top); U.uSkyM.value.set(k.mid); U.uSkyL.value.set(k.low); U.uSunC.value.set(k.sun); U.uSunD.value.set(...k.dir).normalize(); U.uStars.value = k.stars; SEA_K = k.sea; this.sun.color.set(k.sun); this.hemi.color.set(k.up); this.hemi.groundColor.set(k.dn); this.scene.fog.color.set(k.low); this.rainK = k.rain || 0; this.stars.material.opacity = k.stars; this.signs.material.opacity = 0.35 * k.stars; const q = (a, d) => (a == null ? d : a); U.uCloudK.value = q(k.cloudK, 0); U.uWet.value = q(k.wet, 0); U.uLamps.value = q(k.lamps, 0); U.uShine.value = q(k.shine, 1); U.uDustK.value = q(k.dust, 0.22); U.uWear.value = q(k.wear, 0.3); if (k.dustC) U.uDustC.value.set(k.dustC); SURF.shade(U.uSunD.value); if (this.renderer) this.scene.environment = this.makeEnv(name); },
 
@@ -269,7 +271,7 @@ void main() {
   for (int i = 0; i < 4; i++) { vec4 w = uW[i]; float ph = w.y * vW.x + w.z * vW.z - w.w * uSeaT; g += w.x * cos(ph) * w.yz; h += w.x * sin(ph); }
   vec2 rp = vW.xz; for (int i = 0; i < 4; i++) { float a = 0.7 + float(i) * 1.9, k = 1.1 + float(i) * 0.83; vec2 d = vec2(cos(a), sin(a)); g += d * cos(dot(d, rp) * k - uSeaT * (2.0 + float(i) * 0.7)) * 0.045 * smoothstep(420.0, 20.0, dist); }
   vec3 N = normalize(vec3(-g.x * uSeaK, 1.0, -g.y * uSeaK)); N = normalize(mix(N, vec3(0.0, 1.0, 0.0), smoothstep(300.0, 2600.0, dist) * 0.8));
-  float F = 0.03 + 0.97 * pow(1.0 - max(dot(-V, N), 0.0), 5.0); vec3 R = reflect(V, N); R.y = abs(R.y); vec3 c = mix(uSkyM * 0.1 + vec3(0.0, 0.018, 0.035), skyCol(R), F * 0.85);
+  float F = 0.03 + 0.97 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0); vec3 R = reflect(V, N); R.y = abs(R.y); vec3 c = mix(uSkyM * 0.1 + vec3(0.0, 0.018, 0.035), skyCol(R), F * 0.85);
   float s = max(dot(R, uSunD), 0.0); c += uSunC * (pow(s, 420.0) * 3.0 + pow(s, 40.0) * 0.12);
   vec2 uvL = (vW.xz + 4100.0) / 8200.0; bool inMap = max(abs(vW.x), abs(vW.z)) < 4090.0; float deep = inMap ? -texture2D(uRoad, uvL).b : 38.0; vec3 acc = (inMap ? texture2D(uAcc, uvL).rgb : vec3(0.07, 0.62, 1.0)) * uNeon;
   float crest = smoothstep(0.55, 1.15, h) * smoothstep(500.0, 30.0, dist); c += vec3(0.25, 0.55, 0.7) * crest * 0.22 * texture2D(uGrain, vW.xz * 0.06).r;
@@ -305,7 +307,7 @@ void main() {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }), noSun = THREE.ShaderChunk.lights_fragment_begin.replace(/NUM_DIR_LIGHTS/g, '0');
     m.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uGrain: { value: this.tGrain }, uNeon: U.uNeon, uTime: U.uTime }); sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vW = position;');
       sh.fragmentShader = 'uniform sampler2D uGrain; uniform float uNeon, uTime; varying vec3 vW;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', noSun).replace('#include <color_fragment>', 'vec3 lamp = vColor.rgb; { float gr = texture2D(uGrain, vW.xz * 0.13 + vW.y * 0.07).r; diffuseColor.rgb = vec3(0.12, 0.125, 0.17) * (0.5 + gr); }').replace('#include <emissivemap_fragment>', `
-  { float fy = max(fwidth(vW.y), 1e-4), y2 = abs(fract(vW.y / 2.0 - 0.25) - 0.5) * 2.0, L = (1.0 - smoothstep(0.02, 0.02 + fy * 1.4, y2)) * clamp(1.5 - fy / 0.35, 0.0, 1.0); vec3 fn = normalize(cross(dFdx(vW), dFdy(vW))); L *= smoothstep(0.98, 0.9, abs(fn.y)); vec2 fp = max(fwidth(vW.xz), vec2(1e-4)), q = abs(fract(vW.xz / 8.0 - 0.5) - 0.5) * 8.0, g = (1.0 - smoothstep(vec2(0.03), vec2(0.03) + fp * 1.4, q)) * clamp(1.3 - fp, 0.0, 1.0); L += max(g.x, g.y) * smoothstep(0.86, 0.96, abs(fn.y)) * 0.5;
+  { float fy = max(fwidth(vW.y), 1e-4), y2 = abs(fract(vW.y / 2.0 - 0.25) - 0.5) * 2.0, L = (1.0 - smoothstep(0.02, 0.02 + fy * 1.4, y2)) * clamp(1.5 - fy / 0.35, 0.0, 1.0); vec3 fn = cross(dFdx(vW), dFdy(vW)); fn /= max(length(fn), 1e-12); L *= smoothstep(0.98, 0.9, abs(fn.y)); vec2 fp = max(fwidth(vW.xz), vec2(1e-4)), q = abs(fract(vW.xz / 8.0 - 0.5) - 0.5) * 8.0, g = (1.0 - smoothstep(vec2(0.03), vec2(0.03) + fp * 1.4, q)) * clamp(1.3 - fp, 0.0, 1.0); L += max(g.x, g.y) * smoothstep(0.86, 0.96, abs(fn.y)) * 0.5;
     totalEmissiveRadiance += lamp * lamp * diffuseColor.rgb * 3.4 + lamp * diffuseColor.rgb * 0.7 + (lamp * 0.7 + vec3(0.02, 0.07, 0.11)) * L * uNeon * 0.62; }`); };
     m.customProgramCacheKey = () => 'cave1'; return m;
   },
@@ -384,9 +386,10 @@ void main() {
     this.updateLand(x, y, z, false); SCAT.update(x, y, z);
     const cave = inCave(x, y, z) ? 1 : 0, f = U.uInside; f.value = damp(f.value, cave, 5, dt); const o = 1 - f.value;
     this.sun.intensity = k.sunI * o; this.hemi.intensity = k.amb * (0.3 + 0.7 * o); this.scene.environmentIntensity = (0.25 + 0.75 * o) * (k.env || 1); this.lamps(focus || cam.position, o); U.uFogD.value = this.scene.fog.density = k.dens * tune.fog * o + 0.004 * f.value; this.scene.fog.color.set(k.low).multiplyScalar(o); this.sky.visible = f.value < 0.99; this.sea.visible = f.value < 0.99;
-    if (this.rainK && !cave) { if (vr() < dt * 0.14) this.boltT = 0.35; this.boltT = Math.max(0, (this.boltT || 0) - dt); U.uFlash.value = this.boltT > 0 ? (vr() < 0.6 ? this.boltT * 2.2 : 0.1) : 0; this.sun.intensity += U.uFlash.value * 3; for (let i = 0; i < 9; i++) { const a = vr() * TAU, r = 4 + vr() * 26, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, py = y + 8 + vr() * 8; FX.beam(px, py, pz, px + 0.7, py - 9, pz + 0.3, 0.012, FXC.foam, 0.16, 0.22); } } else U.uFlash.value = 0;
+    if (this.rainK && !cave) { this.boltT = (this.boltT == null ? 9 : this.boltT) + dt; if (this.boltT > 2 && vr() < dt * 0.14) this.boltT = 0; U.uFlash.value = 0.75 * boltGlow(this.boltT); this.sun.intensity += U.uFlash.value * 3; for (this.rainN = Math.min(40, (this.rainN || 0) + 540 * dt); this.rainN >= 1; this.rainN--) { const a = vr() * TAU, r = 4 + vr() * 26, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, py = y + 8 + vr() * 8; FX.beam(px, py, pz, px + 0.7, py - 9, pz + 0.3, 0.012, FXC.foam, 0.16, 0.22); } } else U.uFlash.value = 0;
     this.sky.position.set(x, y, z); this.sea.position.set(Math.round(x / 3) * 3, 0, Math.round(z / 3) * 3);
-    if (focus && this.sun.castShadow) { const s = this.shadowR, c = this.sun.shadow.camera, q = 2 * s / 2048 * 4, fx = Math.round(focus.x / q) * q, fz = Math.round(focus.z / q) * q; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix(); } this.sun.target.position.set(fx, focus.y, fz); this.sun.position.copy(U.uSunD.value).multiplyScalar(320).add(this.sun.target.position); }
+    if (focus && this.sun.castShadow) { // the shadow picture moves in whole dots of its own, or every edge would crawl while you drive
+      const s = this.shadowR, c = this.sun.shadow.camera, q = 2 * s / 2048, D = U.uSunD.value, l = Math.hypot(D.x, D.z) || 1, rx = D.z / l, rz = -D.x / l, ux = D.y * rz, uy = D.z * rx - D.x * rz, uz = -D.y * rx, a = focus.x * rx + focus.z * rz, b = focus.x * ux + focus.y * uy + focus.z * uz, da = Math.round(a / q) * q - a, db = Math.round(b / q) * q - b; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix(); } this.sun.target.position.set(focus.x + rx * da + ux * db, focus.y + uy * db, focus.z + rz * da + uz * db); this.sun.position.copy(U.uSunD.value).multiplyScalar(320).add(this.sun.target.position); }
     else { this.sun.target.position.set(x, y, z); this.sun.position.copy(U.uSunD.value).multiplyScalar(320).add(this.sun.target.position); }
     for (const h of this.holos) { h.o.rotation.y = Math.atan2(x - h.o.position.x, z - h.o.position.z) + Math.sin(U.uTime.value * h.rate * 1.6 + h.y) * 0.5; h.o.position.y = h.y + Math.sin(U.uTime.value * 0.8 + h.y) * 0.8; }
     for (const p of this.pillars) { p.k = damp(p.k, p.on, 1.2, dt); p.u.uK.value = p.k; p.o.visible = p.k > 0.02; }
@@ -394,11 +397,13 @@ void main() {
   },
 };
 const _tm = new THREE.Matrix4();
+/** How bright the sky is t seconds after lightning struck: two soft beats, and never a flicker. */
+const boltGlow = t => (t > 1.4 ? 0 : Math.max(Math.exp(-t * 9), t > 0.24 ? 0.65 * Math.exp(-(t - 0.24) * 7) : 0));
 
 // ---- Props drawn only near the camera -----------------------------------------------------------------------------------------
 const LAMP_ARM = [0, 7.7, 2.95]; // where a street lamp's light hangs, from its foot
 const SCAT = {
-  kinds: { lamp: { max: 260, far: 420 }, jpalm: { max: 420, far: 620 }, jrock: { max: 420, far: 620 }, jshroom: { max: 260, far: 330 }, vending: { max: 60, far: 170 }, dumpster: { max: 60, far: 170 }, hvac: { max: 90, far: 300 }, tank: { max: 60, far: 300 }, ac: { max: 60, far: 160 }, mast: { max: 60, far: 460 }, jersey: { max: 160, far: 300 }, crate: { max: 200, far: 300 }, shard: { max: 60, far: 200 }, drum: { max: 80, far: 220 } },
+  kinds: { lamp: { max: 400, far: 420 }, jpalm: { max: 420, far: 620 }, jrock: { max: 420, far: 620 }, jshroom: { max: 260, far: 330 }, vending: { max: 60, far: 170 }, dumpster: { max: 60, far: 170 }, hvac: { max: 90, far: 300 }, tank: { max: 60, far: 300 }, ac: { max: 60, far: 160 }, mast: { max: 60, far: 460 }, jersey: { max: 160, far: 300 }, crate: { max: 200, far: 300 }, shard: { max: 60, far: 200 }, drum: { max: 80, far: 220 } },
   list: [], S: 96, at: null, dirty: true,
   /** Sets a prop down. o: y (else on the land), solid (a block of its own), tint. */
   put(k, x, z, rot, s, o = {}) { const T = this.kinds[k].tough, y = o.y == null ? heightAt(x, z) - (k === 'jrock' ? 0.2 * s : T ? 0.3 * s : 0.05) : o.y, e = { k, x, y, z, rot, s, on: true, tint: o.tint || null, box: null, grit: k !== 'jrock' && k !== 'crate' && !T }; if (o.solid) e.box = T ? addBox(x, z, y, y + 1.1 * s, 1.6 * s, 1.6 * s, rot, { ref: e }) : addBox(x, z, y, y + 1.6 * s, 1.9 * s, 1.5 * s, rot, { ref: e }); else if (k === 'crate') e.box = addBox(x, z, y, y + 1.7 * s, 1.7 * s, 1.7 * s, rot, { ref: e }); else if (k === 'jersey') { e.box = addBox(x, z, y, y + 0.95 * s, 3 * s, 0.6 * s, rot, { ref: e }); e.grit = false; } this.list.push(e); this.dirty = true; return e; },
@@ -409,7 +414,7 @@ const SCAT = {
     forge('prop:drum', k => { k.cyl(0.42, 0.42, 1.15, 10, 0, 0.58, 0, '#4a2434', { edge: 0.6 }); k.cyl(0.44, 0.44, 0.16, 10, 0, 0.72, 0, '#ff3b30', { glow: 0.9, edge: 0 }); });
     const m = this.mat = hardMat({ edgeK: 0.7, metal: 0.25, rough: 0.7 }); m.userData.shared = true;
     for (const k in this.kinds) { const q = this.kinds[k], g = q.geo ? q.geo() : _forged['prop:' + k] || propGeo('kit:' + k), o = q.o = new THREE.InstancedMesh(g, q.mat ? q.mat() : m, q.max); o.count = o.near = 0; o.frustumCulled = false; o.receiveShadow = true; if (k !== 'shard' && k !== 'ac' && k !== 'hvac') { o.castShadow = true; o.onBeforeShadow = function () { this.all = this.count; this.count = this.near; }; o.onAfterShadow = function () { this.count = this.all; }; } o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(q.max * 3).fill(1), 3); G.add(o); }
-    const m2 = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.78, 0.5).multiplyScalar(0.15), map: softDot(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); const P = this.pools = new THREE.InstancedMesh(pg, m2, 260); P.count = 0; P.frustumCulled = false; P.renderOrder = 1; G.add(P); // the light each lamp throws on the ground
+    const m2 = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.78, 0.5).multiplyScalar(0.15), map: softDot(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); const P = this.pools = new THREE.InstancedMesh(pg, m2, this.kinds.lamp.max); P.count = 0; P.frustumCulled = false; P.renderOrder = 1; G.add(P); // the light each lamp throws on the ground
   },
   index() { const g = this.grid = new Map(); for (const e of this.list) { const k = cellKey(Math.floor(e.x / this.S), Math.floor(e.z / this.S)); if (!g.has(k)) g.set(k, []); g.get(k).push(e); } this.dirty = true; },
   each(x, z, r, fn) { const S = this.S; if (!this.grid) return; for (let i = Math.floor((x - r) / S); i <= Math.floor((x + r) / S); i++) for (let j = Math.floor((z - r) / S); j <= Math.floor((z + r) / S); j++) { const L = this.grid.get(cellKey(i, j)); if (L) for (const e of L) fn(e); } },
@@ -424,6 +429,6 @@ const SCAT = {
   set(e, K, N, q, m) { if (N[e.k] >= K.max) return; q.setFromAxisAngle(_up, e.rot); m.compose(_sp.set(e.x, e.y, e.z), q, _ss.setScalar(e.s)); const i = N[e.k]++; K.o.setMatrixAt(i, m); if (e.tint) { K.o.setColorAt(i, e.tint); K.tinted = true; } else if (K.tinted) K.o.setColorAt(i, _white); if (e.k === 'lamp') this.lamps.push(e); },
   /** Knocks over whatever a machine of radius r runs into. Returns how many broke. */
   smash(x, y, z, r, vx, vz) { let n = 0; this.each(x, z, r + 2, e => { if (!e.on || !e.grit || Math.abs(e.y - y) > 4 || Math.hypot(e.x - x, e.z - z) > r + 0.4 * e.s) return; e.on = false; this.dirty = true; n++; const c = e.k === 'jpalm' ? FXC.green : e.k === 'jshroom' ? FXC.violet : FXC.cyan; for (let i = 0; i < 22; i++) FX.digit(e.x + (vr() - 0.5) * 1.5, e.y + vr() * 5 * e.s, e.z + (vr() - 0.5) * 1.5, vx * 0.35 + (vr() - 0.5) * 5, 2 + vr() * 5, vz * 0.35 + (vr() - 0.5) * 5, 0.8 + vr() * 0.9, c, 0.35 + vr() * 0.4, 11); }); return n; },
-  restore() { for (const e of this.list) if (!e.on) { e.on = true; this.dirty = true; if (e.box) e.box.on = true; } },
+  restore() { for (const e of this.list) { if (e.hp != null) e.hp = null; if (!e.on) { e.on = true; this.dirty = true; if (e.box) e.box.on = true; } } },
 };
 const _white = new THREE.Color(1, 1, 1), _sq = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _sp = new THREE.Vector3(), _ss = new THREE.Vector3();

@@ -96,7 +96,7 @@ const FIELD_C = `
       if (wB > 0.03) { if (kB == ${D_.ROCK} && st) { if (sx) surf(kB, vW.zy, dsx, dsy, far, b, nb); else surf(kB, vW.xy, dtx, dty, far, b, nb); } else surf(kB, p, dpx, dpy, far, b, nb); }
       ca = mix(ca, a.rgb * T[kA], near); cb = mix(cb, b.rgb * T[kB], near); t = smoothstep(-0.16, 0.16, (wB - wA) / sum + (b.a - a.a) * 0.75); }
     else t = wB / sum;
-    if (wB < 0.03) t = 0.0; vec3 col = mix(ca, cb, t); na = mix(na, nb, t); float rocky = mix(kA == ${D_.ROCK} ? 1.0 : 0.0, kB == ${D_.ROCK} ? 1.0 : 0.0, t), snowy = mix(kA == ${D_.SNOW} ? 1.0 : 0.0, kB == ${D_.SNOW} ? 1.0 : 0.0, t), bump = near * mix(smoothstep(420.0, 25.0, dist), 1.0, rocky); gN = lean(gN, (na.xy * 2.0 - 1.0) * bump * (paved || on > 0.9 ? 0.5 : 1.0 + rocky * 0.35)); gAO *= mix(1.0, na.w, 0.85 * near);
+    if (wB < 0.03) t = 0.0; vec3 col = mix(ca, cb, t); na = mix(na, nb, t); float rocky = mix(kA == ${D_.ROCK} ? 1.0 : 0.0, kB == ${D_.ROCK} ? 1.0 : 0.0, t), snowy = mix(kA == ${D_.SNOW} ? 1.0 : 0.0, kB == ${D_.SNOW} ? 1.0 : 0.0, t), bump = near * mix(smoothstep(420.0, 25.0, dist) * (1.0 - 0.75 * smoothstep(1.4, 0.3, y + n1 * 0.6)), 1.0, rocky); /* the water smooths the ground at its edge */ gN = lean(gN, (na.xy * 2.0 - 1.0) * bump * (paved || on > 0.9 ? 0.5 : 1.0 + rocky * 0.35)); gAO *= mix(1.0, na.w, 0.85 * near);
     col *= 0.74 + 0.52 * g0; col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.08); col *= 1.0 - 0.36 * rut; if (paint > 0.01) col = mix(col, pc * (0.7 + 0.5 * a.a), clamp(paint, 0.0, 1.0) * 0.85);
     if (paved && slab.x < 8.9) col *= 1.0 - 0.42 * (1.0 - smoothstep(0.03, 0.08 + fr, min(slab.x, slab.y))) * clamp(1.5 - fr * 2.5, 0.0, 1.0);
     // Shell holes and scorched earth where the fighting is.
@@ -143,7 +143,7 @@ void main() {
   vec2 fl = mix(vec2(0.12, 1.0), vec2(0.5, -0.4), sea) * uTime; vec3 a = texture2D(uWaterN, (p - fl * 1.1) / 17.0).xyz, b = texture2D(uWaterN, (p.yx + fl.yx * 0.6) / 6.7 + 0.4).xyz, c3 = texture2D(uWaterN, (p - fl * 1.7) / 57.0 + 0.2).xyz; float patch_ = texture2D(uGrain, p * 0.0031 + uTime * 0.0007).r;
   vec2 r = (a.xy - 0.5) * 0.9 + (b.yx - 0.5) * 0.65 * smoothstep(140.0, 10.0, dist) + (c3.xy - 0.5) * 0.8; float rough = mix(0.075, 0.26 * (0.6 + 0.4 * uSeaK), sea) * (0.55 + 0.9 * patch_) + 0.12 * uWet;
   vec3 N = normalize(vec3(-(g.x + r.x * rough), 1.0, -(g.y + r.y * rough))); N = normalize(mix(N, vec3(0.0, 1.0, 0.0), smoothstep(150.0, 2600.0, dist) * 0.86));
-  float F = 0.02 + 0.98 * pow(1.0 - max(dot(-V, N), 0.0), 5.0); F *= mix(1.0, 0.72, sea * smoothstep(0.4, 0.05, -V.y)); vec3 R = reflect(V, N); R.y = abs(R.y) + 0.003; R = normalize(R);
+  float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0); F *= mix(1.0, 0.72, sea * smoothstep(0.4, 0.05, -V.y)); vec3 R = reflect(V, N); R.y = abs(R.y) + 0.003; R = normalize(R);
   float shade = inMap ? smoothstep(-3.0, 3.5, vW.y - texture2D(uSunH, u).r) : 1.0; vec3 m = skyCol(R); if (dist < 3000.0) { vec4 cl = clouds(R, vW, uSunD, uSunL * 1.05, uAmb * 1.7); m = mix(m, cl.rgb, cl.a); } m = mix(m, uSkyL, smoothstep(0.085, 0.0, R.y) * 0.8); bool dry = false;
   if (inMap && dist < 1700.0 && p.y < 3650.0 && R.y < 0.8) { // walk along the mirrored ray; how nearly it touches the land gives a soft edge and not a speckled one
     float t = 3.0 + 1.6 * hash1(gl_FragCoord.xy * 0.37), best = 1.0, bt = 0.0, by = 0.0; vec2 bv = vec2(0.0); for (int i = 0; i < 18; i++) { vec3 q = vW + R * t; vec2 v = mapUv(q.xz); if (max(abs(q.x), abs(q.z)) > 4080.0) break; float y = textureLod(uRoad, v, 0.0).b, e = (q.y - y - smoothstep(0.25, 0.6, textureLod(uRelief, v, 0.0).a) * 10.0) / t; if (e < best) { best = e; bt = t; by = y; bv = v; } if (e < 0.0) break; t *= 1.26; }
@@ -165,7 +165,7 @@ void main() {
 
 // ---- What world.js builds, done this map's way --------------------------------------------------------------------------------------
 if (MAP.field) {
-  const BASE = { buildSky: WORLD.buildSky, setSky: WORLD.setSky, update: WORLD.update }, V4 = a => new THREE.Vector4(...a), INTO = { night: 'moon', dusk: 'evening', dawn: 'morning', storm: 'monsoon', null: 'evening' };
+  const BASE = { buildSky: WORLD.buildSky, setSky: WORLD.setSky, readySky: WORLD.readySky, update: WORLD.update }, V4 = a => new THREE.Vector4(...a), INTO = { night: 'moon', dusk: 'evening', dawn: 'morning', storm: 'monsoon', null: 'evening' };
   Object.assign(U, { uDay: { value: 1 }, uSunL: { value: new THREE.Color() } });
   Object.assign(WORLD, {
     landK: 1.5, plaza: { x: 216, z: 24, y: 24 }, towers: [], traffic: new THREE.Object3D(), cars: [],
@@ -201,6 +201,7 @@ if (MAP.field) {
       BASE.buildSky.call(this, scene, renderer); const ball = this.sky.children[0], u = { uSkyT: U.uSkyT, uSkyM: U.uSkyM, uSkyL: U.uSkyL, uTime: U.uTime, uStars: U.uStars, uFlash: U.uFlash, uDay: U.uDay, uSunD: U.uSunD, uSunC: U.uSunC, uSunL: U.uSunL, uAmb: U.uAmb, uCloud: U.uCloud, uGrain: U.uGrain, uWind: U.uWind, uCov: U.uCov };
       ball.material.dispose(); ball.material = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u, vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: FIELD_SKY }); this.signs.visible = false;
     },
+    readySky(name) { BASE.readySky.call(this, INTO[name] || (SKIES[name] ? name : 'noon')); },
     /** The sky by name; the island's names mean the nearest thing here. */
     setSky(name) {
       BASE.setSky.call(this, INTO[name] || (SKIES[name] ? name : 'noon')); const k = this.skyK, q = (a, d) => (a == null ? d : a); this.sky0 = name; U.uCov.value = q(k.cov, 0.5); U.uDay.value = q(k.day, 1); U.uCoat.value = k.snow ? 1 : 0; U.uAmb.value.set(k.up).multiplyScalar(k.amb * 0.318); U.uAmbD.value.set(k.dn).multiplyScalar(k.amb * 0.318); U.uSunL.value.set(k.sun).multiplyScalar(k.sunI * 0.318); this.rainK = 0;
@@ -220,7 +221,7 @@ if (MAP.field) {
       for (let i = 0; i < 5200; i++) { const x = -4000 + R() * 8000, z = -4000 + R() * 7000, h = heightAt(x, z); if (h < 1.5 || !free(x, z)) continue; const s = REG.at(REG.sand, x, z), m = REG.at(REG.mtn, x, z), n = normalAt(x, z, _nrm).y; if (n < 0.72) continue; const want = s > 0.5 ? (z > 800 ? 0.04 : 0.34) : m > 0.4 ? 0.4 : REG.at(REG.rain, x, z) > 0.5 ? 0.16 : 0.1; if (R() > want) continue; const big = 0.7 + R() * R() * (s > 0.5 || m > 0.4 ? 4.2 : 2), tint = ROCK_TINT[REG.kind(x, z)]; set(x, z, big, tint); for (let q = R() * 5 | 0; q > 0; q--) { const a = R() * TAU, d = big * (1.1 + R() * 2.4); set(x + Math.cos(a) * d, z + Math.sin(a) * d, big * (0.14 + 0.32 * R() * R()), tint); } }
     },
     update(cam, dt, focus) {
-      BASE.update.call(this, cam, dt, focus); const k = this.skyK; U.uNeon.value *= k.neon == null ? 1 : k.neon; U.uFoe.value *= k.neon == null ? 1 : Math.min(1, k.neon * 1.2); U.uWind.value.x = (U.uTime.value * 0.0012) % 1; U.uWind.value.y = (U.uTime.value * 0.0004) % 1; U.uTreeD.value = 900 * Math.min(1.15, 0.45 + 0.55 * this.detail);
+      BASE.update.call(this, cam, dt, focus); const k = this.skyK; U.uNeon.value *= k.neon == null ? 1 : k.neon; U.uFoe.value *= k.neon == null ? 1 : Math.min(1, k.neon * 1.2); U.uWind.value.x = (U.uTime.value * 0.0012) % 100; U.uWind.value.y = (U.uTime.value * 0.0004) % 100; U.uTreeD.value = 900 * Math.min(1.15, 0.45 + 0.55 * this.detail);
       const t = this.sun.target.position; U.uShC.value.set(t.x, t.z, this.sun.castShadow ? this.shadowR * 0.94 : 1); if (typeof WOODS !== 'undefined') WOODS.update(cam, dt); if (typeof AIR !== 'undefined') AIR.update(cam, dt);
     },
   });
