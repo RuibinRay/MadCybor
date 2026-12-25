@@ -1,0 +1,155 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: Is learning five very different vehicles through graded exams in one big neon world, then fighting on foot, fun for a whole rank? -->
+<!-- Date: 2026-12-24 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>VECTOR ACADEMY</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-variant-numeric: tabular-nums; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #wrap { position: relative; margin: 0 auto; }
+  canvas { display: block; position: absolute; left: 0; top: 0; }
+  /* The loading screen: a number line that runs from 0 to 1. */
+  #boot { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #a9b8d8; background: radial-gradient(90% 75% at 50% 44%, #0c1a44 0%, #04061a 72%); font: 600 clamp(13px, 2.4vmin, 18px)/1.4 "Bahnschrift","DIN Alternate","Segoe UI","Roboto","Helvetica Neue",Arial,sans-serif; }
+  #boot.off { animation: bootout .35s both; pointer-events: none; }
+  #boot .name { position: relative; padding-top: .3em; font-size: min(15vh, 13vw); line-height: 1; font-weight: 800; letter-spacing: .06em; margin-right: -.06em; color: #f2f8ff; text-shadow: 0 0 .22em rgba(25,227,255,.75); }
+  #boot .name svg { position: absolute; left: 0; top: 0; width: 100%; height: .3em; overflow: visible; }
+  #boot .sub { margin: .35em 0 1.7em; font-size: min(5.4vh, 4.8vw); font-weight: 600; letter-spacing: .62em; margin-right: -.62em; color: #ffb020; }
+  #boot .line { position: relative; width: min(66vw, 520px); height: 2px; margin: 0 0 1.9em; background: rgba(169,184,216,.4); }
+  #boot .line i { position: absolute; top: -5px; width: 2px; height: 12px; margin-left: -1px; background: rgba(169,184,216,.6); }
+  #boot .line span { position: absolute; top: 14px; width: 2em; margin-left: -1em; font: 600 1em/1 "Cambria Math","Cambria",serif; }
+  #bootbar { position: absolute; inset: -1px 0; height: 4px; background: #19e3ff; box-shadow: 0 0 12px #19e3ff; transform: scaleX(0); transform-origin: 0 50%; }
+  #bootdot { position: absolute; top: -7px; left: 0; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #eafcff; box-shadow: 0 0 16px 4px #19e3ff; }
+  #boot .turn { display: none; color: #ffb020; }
+  @media (orientation: portrait) and (pointer: coarse) { #boot .turn { display: block; } }
+  #turn { display: none; position: fixed; inset: 0; z-index: 8; align-items: center; justify-content: center; background: #04061a; color: #ffb020; font: 700 22px "Bahnschrift","Segoe UI","Roboto",Arial,sans-serif; }
+  @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
+  @keyframes bootout { to { opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="gl"></canvas><canvas id="game"></canvas></div>
+<div id="turn">TURN YOUR PHONE SIDEWAYS</div>
+<div id="boot" role="status">
+  <div class="name"><svg viewBox="0 0 100 6" preserveAspectRatio="none"><path d="M0 3H97" stroke="#19e3ff" stroke-width="1" vector-effect="non-scaling-stroke" style="stroke-width:4px"/><path d="M94 0L99.4 3L94 6" fill="none" stroke="#19e3ff" vector-effect="non-scaling-stroke" style="stroke-width:4px"/></svg>VECTOR</div>
+  <div class="sub">ACADEMY</div>
+  <div class="line"><div id="bootbar"></div><i style="left:0"></i><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i><span style="left:0">0</span><span style="left:50%">½</span><span style="left:100%">1</span><div id="bootdot"></div></div>
+  <div id="bootsay">LOADING</div><div class="turn">TURN YOUR PHONE SIDEWAYS</div>
+</div>
+<script>
+'use strict';
+// The one-shot's starter: the fixed step, the clock hook, window.game and the play and figures scenes the
+// checks read. The game itself is in the files below: land.js and world.js (the island), places.js (the bases),
+// forge.js and models.js (shapes), sim.js (machines), foes.js (the enemy), foot.js (on foot), missions.js
+// (the exams), gfx.js (drawing), fx.js (light), sound.js, input.js (hands), hud.js and ui.js (screens).
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.car_speed is CONFIG.car_speed.value
+const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
+let W = 1280; const H = 720;    // logical size: the height is fixed, the width follows the window
+const TITLE = 'VECTOR ACADEMY';
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
+let seed = 1;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const events = []; // window.game.events: anything the game wants a run to see
+const bootAt = (k, s) => { const b = document.getElementById('bootbar'); if (!b) return; b.style.transform = 'scaleX(' + k + ')'; document.getElementById('bootdot').style.left = k * 100 + '%'; if (s) document.getElementById('bootsay').textContent = s; };
+addEventListener('error', e => { // a file that did not arrive: say so, and offer another try
+  if (!e.target || e.target.tagName !== 'SCRIPT') return; const el = document.getElementById('boot'); if (!el || el.dataset.failed) return;
+  el.dataset.failed = 'yes'; el.style.cursor = 'pointer'; document.getElementById('bootsay').textContent = "PART OF THE GAME DIDN'T ARRIVE. TAP OR PRESS ENTER TO TRY AGAIN."; el.onclick = () => location.reload(); addEventListener('keydown', k => { if (k.code === 'Enter') location.reload(); });
+}, true);
+</script>
+<script src="vendor/three.js"></script>
+<script src="assets/art.js"></script>
+<script src="assets/cars.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/field.js"></script>
+<script src="config.js"></script>
+<script src="util.js"></script>
+<script src="maps.js"></script>
+<script src="land.js"></script>
+<script src="surface.js"></script>
+<script src="forge.js"></script>
+<script src="fx.js"></script>
+<script src="world.js"></script>
+<script src="field.js"></script>
+<script src="woods.js"></script>
+<script src="air.js"></script>
+<script src="places.js"></script>
+<script src="warzone.js"></script>
+<script src="models.js"></script>
+<script src="gfx.js"></script>
+<script src="sim.js"></script>
+<script src="foes.js"></script>
+<script src="foot.js"></script>
+<script src="armada.js"></script>
+<script src="missions.js"></script>
+<script src="tours.js"></script>
+<script src="sound.js"></script>
+<script src="input.js"></script>
+<script src="hud.js"></script>
+<script src="ui.js"></script>
+<script>
+'use strict';
+const canvas = document.getElementById('game'), glCanvas = document.getElementById('gl'), wrap = document.getElementById('wrap'), ctx = canvas.getContext('2d');
+const down = new Set(), hit = new Set(); // keys held, and keys that went down since the last step
+const state = { beat: 'show', margin: 1, gained: 0, staged: false, exam: 0, step: 0, clock: 0, kind: '', speed: 0 };
+const SEED0 = +(params.get('seed') || CONFIG.seed || 1), MANUAL = params.get('manual') === '1';
+let scene = 'boot', muted = false, audio = null, simT = 0, drawnT = 0;
+
+function fit() {
+  const iw = innerWidth || 1280, ih = innerHeight || 720; W = Math.round(clamp(H * iw / ih, 1000, 1760));
+  const s = Math.min(iw / W, ih / H), r = s * (CHEAP ? 1 : devicePixelRatio || 1), cw = Math.round(W * s), ch = Math.round(H * s);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r); for (const el of [canvas, glCanvas, wrap]) { el.style.width = cw + 'px'; el.style.height = ch + 'px'; }
+  wrap.style.marginTop = Math.max(0, Math.floor((ih - ch) / 2)) + 'px'; ctx.setTransform(r, 0, 0, r, 0, 0); GFX.resize(cw, ch);
+}
+addEventListener('resize', fit);
+
+// ---- Sound and keys ----
+function setMuted(m) { muted = !!m; if (audio) audio.out.gain.value = muted ? 0 : tune.volume; }
+function startAudio() {
+  if (audio) { if (audio.ac.state === 'suspended' && audio.ac.resume) audio.ac.resume(); return; }
+  try { const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)(), out = ac.createGain(), lim = ac.createDynamicsCompressor(); out.connect(lim); lim.connect(ac.destination); audio = { ac, out }; setMuted(muted); sndInit(); } catch (e) { audio = null; }
+}
+const OURS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Backspace', 'Slash', 'Quote'];
+addEventListener('keydown', e => { startAudio(); if (OURS.includes(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey || e.altKey) return; if (!e.repeat || !playing() && e.code.startsWith('Arrow')) hit.add(e.code); down.add(e.code); });
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('blur', () => { down.clear(); MOUSE.b[0] = MOUSE.b[1] = MOUSE.b[2] = false; });
+document.addEventListener('visibilitychange', () => { const off = document.visibilityState === 'hidden'; if (off && playing()) RUN.pause(); if (audio && !window.GAME_AUDIO) { if (off) audio.ac.suspend(); else audio.ac.resume(); } });
+/** On a phone: the whole screen, on its side, where the browser allows it. */
+function bigScreen() { const d = document.documentElement; if (document.fullscreenElement || !d.requestFullscreen) return; try { const p = d.requestFullscreen({ navigationUI: 'hide' }); if (p && p.then) p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (e) { /* stays as it is */ } }
+
+// ---- The loop: the game moves in fixed steps, the picture falls between them ----
+function step() { if (hit.has('KeyM')) { setMuted(!muted); hit.delete('KeyM'); toast(muted ? 'SOUND OFF' : 'SOUND ON'); if (scene === 'play') say(muted ? 'SOUND OFF' : 'SOUND ON', 1); } simT += STEP; if (scenes[scene]) { readInput(STEP); scenes[scene].update(STEP); } hit.clear(); }
+let last = clock.now(), acc = 0, ALPHA = 1, frameAt = 0;
+function drawFrame() { if (!scenes[scene]) return; const t = simT + ALPHA * STEP, dt = clamp(t - drawnT, 0, 0.1); drawnT = t; UI.dt = dt; scenes[scene].draw(ALPHA, dt); }
+function tick() { const now = clock.now(); acc += Math.min(now - last, 0.25); last = now; while (acc >= STEP) { step(); acc -= STEP; } ALPHA = acc / STEP; drawFrame(); }
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); } // a hidden pane may never call back for a frame
+function frame() { const t = performance.now(); GFX.autoTick(t - frameAt, playing()); frameAt = t; tick(); requestAnimationFrame(frame); }
+window.game = { get scene() { return scene; }, get state() { return state; }, press(code) { hit.add(code); }, hold(code, on) { on ? down.add(code) : down.delete(code); }, get events() { return events; }, step(n = 1, draw = true, alpha = 1) { for (let i = 0; i < n; i++) step(); if (draw) { ALPHA = alpha; drawFrame(); } } };
+
+// ---- Start: build the island, a slice at a time so that the bar can move ----
+const SAYS = MAP.field ? ['UNFOLDING THE LAND', 'FILLING THE RIVER', 'LAYING THE ROADS', 'PLANTING THE FORESTS', 'DIGGING THE TRENCHES', 'SHARPENING PENCILS'] : ['RAISING THE LAND', 'FILLING THE SEA', 'LAYING THE ROADS', 'LIGHTING THE CITY', 'DIGGING THE CAVES', 'SHARPENING PENCILS'];
+function ready() {
+  load(); SHOT.init(GFX.world); VEC.init(GFX.world); PICK.init(GFX.world); setTravel(); GFX.applySettings({ preset: SAVE.opts.preset }); GFX.warm(); GAME.fresh(); const s = params.get('scene'), m = clamp(+(params.get('m') || 0) | 0, 0, EXAMS.length - 1);
+  if (s === 'play') startRun(params.get('range') ? RANGE : EXAMS[m]); else if (s === 'figures') scene = 'figures'; else { scene = 'title'; UI.scr = 'title'; musicPlay('menu'); }
+  const b = document.getElementById('boot'); b.classList.add('off'); setTimeout(() => b.remove(), 400); last = clock.now(); if (MANUAL) drawFrame(); else { requestAnimationFrame(frame); setInterval(timer, 50); }
+}
+if (document.getElementById('boot').dataset.failed) { /* a file is missing: its message stays up, and a tap or Enter loads the page again */ }
+else if (!GFX.init(glCanvas)) document.getElementById('bootsay').textContent = 'THIS GAME DRAWS IN 3D, AND THIS BROWSER HAS WEBGL TURNED OFF';
+else {
+  FX.init(GFX.world); fit(); const work = WORLD.build(GFX.world, GFX.renderer);
+  if (MANUAL || CHEAP) { for (const p of work) bootAt(p); ready(); }
+  else (function slice() { const t = performance.now(); let r; do r = work.next(); while (!r.done && performance.now() - t < 34); if (r.done) { bootAt(1, 'READY'); setTimeout(ready, 30); } else { bootAt(r.value, SAYS[Math.min(5, Math.floor(r.value * 6))]); setTimeout(slice, 0); } })();
+}
+</script>
+</body>
+</html>
