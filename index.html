@@ -44,7 +44,7 @@
 'use strict';
 // The one-shot's starter: the fixed step, the clock hook, window.game and the play and figures scenes the
 // checks read. The game itself is in the files below: land.js and world.js (the island), places.js (the bases),
-// forge.js and models.js (shapes), sim.js (machines), foes.js (the enemy), foot.js (on foot), missions.js
+// forge.js, models.js and soldier.js (shapes), sim.js (machines), foes.js (the enemy), foot.js (on foot), missions.js
 // (the exams), gfx.js (drawing), fx.js (light), sound.js, input.js (hands), hud.js and ui.js (screens).
 const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.car_speed is CONFIG.car_speed.value
@@ -86,16 +86,25 @@ addEventListener('error', e => { // a file that did not arrive: say so, and offe
 <script src="places.js"></script>
 <script src="warzone.js"></script>
 <script src="models.js"></script>
+<script src="soldier.js"></script>
 <script src="gfx.js"></script>
 <script src="sim.js"></script>
 <script src="foes.js"></script>
 <script src="foot.js"></script>
 <script src="armada.js"></script>
+<script src="war.js"></script>
+<script src="radar.js"></script>
+<script src="night.js"></script>
+<script src="sifr.js"></script>
+<script src="stealth.js"></script>
 <script src="missions.js"></script>
 <script src="tours.js"></script>
+<script src="story.js"></script>
+<script src="craft.js"></script>
 <script src="sound.js"></script>
 <script src="input.js"></script>
 <script src="hud.js"></script>
+<script src="ops.js"></script>
 <script src="ui.js"></script>
 <script>
 'use strict';
@@ -141,12 +150,12 @@ window.game = { get scene() { return scene; }, get state() { return state; }, pr
 const SAYS = MAP.field ? ['UNFOLDING THE LAND', 'FILLING THE RIVER', 'LAYING THE ROADS', 'PLANTING THE FORESTS', 'DIGGING THE TRENCHES', 'SHARPENING PENCILS'] : ['RAISING THE LAND', 'FILLING THE SEA', 'LAYING THE ROADS', 'LIGHTING THE CITY', 'DIGGING THE CAVES', 'SHARPENING PENCILS'];
 /** The land stands: what comes on later is readied now, with the bar still up. If that fails, the game starts without it. */
 function ready() {
-  load(); SHOT.init(GFX.world); VEC.init(GFX.world); PICK.init(GFX.world); setTravel(); GFX.applySettings({ preset: SAVE.opts.preset }); const work = GFX.warm(!MANUAL), go = () => { try { return work.next(); } catch (e) { console.warn('warm-up', e); return { done: true }; } };
+  load(); SHOT.init(GFX.world); VEC.init(GFX.world); PICK.init(GFX.world); NIGHT.init(GFX.world); SNEAK.init(GFX.world); CRAFT.init(GFX.world); setTravel(); GFX.applySettings({ preset: SAVE.opts.preset }); const work = GFX.warm(!MANUAL), go = () => { try { return work.next(); } catch (e) { console.warn('warm-up', e); return { done: true }; } };
   if (MANUAL || CHEAP) { while (!go().done); opening(); } else (function slice() { const t = performance.now(); let r; do r = go(); while (!r.done && performance.now() - t < 34); if (r.done) { bootAt(1, 'READY'); setTimeout(opening, 30); } else { bootAt(0.86 + 0.14 * r.value, SAYS[5]); setTimeout(slice, 0); } })();
 }
 function opening() {
   GAME.fresh(); const s = params.get('scene'), m = clamp(+(params.get('m') || 0) | 0, 0, EXAMS.length - 1);
-  if (s === 'play') startRun(params.get('range') ? RANGE : EXAMS[m]); else if (s === 'figures') scene = 'figures'; else { scene = 'title'; UI.scr = 'title'; musicPlay('menu'); }
+  if (s === 'play') { const o = +(params.get('op') || 0) | 0; if (params.get('survive') && MAP.field) startSurvive(); else if (o && OPS[o - 1]) startOp(o - 1, OP_MODES[params.get('mode')] ? params.get('mode') : 'story'); else startRun(params.get('range') ? RANGE : EXAMS[m]); } else if (s === 'figures') scene = 'figures'; else { scene = 'title'; UI.scr = 'title'; musicPlay('menu'); if (params.get('go') === 'ops' && MAP.field) openOps(); else if (params.get('go') === 'survive' && MAP.field) openSurvive(); }
   last = clock.now(); drawFrame(); if (!MANUAL) { GFX.guess(); requestAnimationFrame(frame); setInterval(timer, 50); } const b = document.getElementById('boot'); b.classList.add('off'); setTimeout(() => b.remove(), 400);
 }
 if (document.getElementById('boot').dataset.failed) { /* a file is missing: its message stays up, and a tap or Enter loads the page again */ }

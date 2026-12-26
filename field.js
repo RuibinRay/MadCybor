@@ -21,7 +21,7 @@ Object.assign(SKIES, {
 if (MAP.field) {
   // Haze that thickens evenly with distance, as air does: far mountains turn blue bit by bit.
   THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n  float fogFactor = 1.0 - exp(-fogDensity * vFogDepth);\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);\n#endif';
-  Object.assign(U, { uReg: { value: null }, uCov: { value: 0.5 }, uTreeD: { value: 900 }, uShC: { value: new THREE.Vector3(0, 0, 80) }, uAmb: { value: new THREE.Color() }, uAmbD: { value: new THREE.Color() }, uCoat: { value: 0 } }); // light from the sky, and from the ground; fresh snow over everything
+  Object.assign(U, { uReg: { value: null }, uCov: { value: 0.5 }, uTreeD: { value: 900 }, uShC: { value: new THREE.Vector3(0, 0, 80) }, uAmb: { value: new THREE.Color() }, uAmbS: { value: new THREE.Color() }, uAmbD: { value: new THREE.Color() }, uCoat: { value: 0 } }); // light from the sky, and from the ground; fresh snow over everything
 }
 
 // ---- What grows where: a coarse survey of the map, a point every 16 m ---------------------------------------------------------
@@ -58,7 +58,7 @@ vec4 clouds(vec3 d, vec3 from, vec3 sunD, vec3 sunC, vec3 amb) { // colour and c
 `;
 
 const FIELD_F = GLSL_HASH + GLSL_SKY + GLSL_DET.replace(/float s = smoothstep\(-3\.0, 3\.5[\s\S]*?: s; \}/, `float s = smoothstep(-3.0, 3.5, p.y - texture2D(uSunH, uv).r); return uCloudK > 0.0 ? s * (1.0 - uCloudK * smoothstep(0.05, 0.75, puff((p.xz + uSunD.xz / max(uSunD.y, 0.2) * (${CLOUD_Y}.0 - p.y)) / ${CLOUD_S}.0 + uWind))) : s; }`).replace('float hillSun(', GLSL_CLOUDS + 'float hillSun(') + `
-uniform sampler2D uReg, uRoad, uGrain; uniform float uTime, uTreeD, uCoat; uniform vec3 uShC; uniform vec4 uStrip[2], uApron[6], uScar[8];
+uniform sampler2D uReg, uRoad, uGrain; uniform float uTime, uTreeD, uCoat; uniform vec3 uShC; uniform vec4 uStrip[2], uApron[6], uScar[${FIELD.scars.length}];
 varying vec3 vW; vec3 gGlow = vec3(0.0); int kA = 0, kB = 0; float wA = 0.0, wB = 0.0;
 void pick(int k, float w) { if (w > wA) { kB = kA; wB = wA; kA = k; wA = w; } else if (w > wB) { kB = k; wB = w; } }
 float ln(float d, float w, float fw) { return (1.0 - smoothstep(w, w + fw * 1.35, d)) * min(1.0, (w * 8.0 + 0.6) / fw); }
@@ -100,7 +100,7 @@ const FIELD_C = `
     col *= 0.74 + 0.52 * g0; col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.08); col *= 1.0 - 0.36 * rut; if (paint > 0.01) col = mix(col, pc * (0.7 + 0.5 * a.a), clamp(paint, 0.0, 1.0) * 0.85);
     if (paved && slab.x < 8.9) col *= 1.0 - 0.42 * (1.0 - smoothstep(0.03, 0.08 + fr, min(slab.x, slab.y))) * clamp(1.5 - fr * 2.5, 0.0, 1.0);
     // Shell holes and scorched earth where the fighting is.
-    float war = 0.0; for (int i = 0; i < 8; i++) war = max(war, uScar[i].w * smoothstep(uScar[i].z, uScar[i].z * 0.5, distance(p, uScar[i].xy)));
+    float war = 0.0; for (int i = 0; i < ${FIELD.scars.length}; i++) war = max(war, uScar[i].w * smoothstep(uScar[i].z, uScar[i].z * 0.5, distance(p, uScar[i].xy)));
     if (war > 0.02 && !paved && dist < 1400.0) { vec4 h = hole(p + n1 * 1.5, 31.0, 1.0 - 0.62 * war) + hole(p + 11.0 + n1, 15.0, 1.0 - 0.45 * war); float f = smoothstep(1400.0, 500.0, dist); gN = normalize(gN + vec3(h.x, 0.0, h.y) * 0.9 * f); col = mix(col, vec3(0.17, 0.128, 0.09) * (0.6 + 0.8 * g3) * (1.0 + ds), clamp(h.w * 0.75 * (0.4 + g3), 0.0, 1.0) * f); col = mix(col, col * 0.34 + vec3(0.03, 0.025, 0.02) * (0.6 + g3), clamp(h.z * 0.95, 0.0, 1.0) * f); col *= 1.0 - 0.3 * war * smoothstep(0.5, 0.75, g0); }
     // Woods: shade under the trees; far off, the crowns themselves.
     if (wood > 0.02) { float inside = smoothstep(uShC.z, uShC.z * 0.72, distance(p, uShC.xy)), fw = smoothstep(uTreeD * 0.6, uTreeD * 0.95, dist); gSun *= 1.0 - wood * 0.62 * (1.0 - inside) * (1.0 - fw); gAO *= 1.0 - 0.42 * wood * (1.0 - fw);
@@ -198,13 +198,13 @@ if (MAP.field) {
       const o = this.far = new THREE.Mesh(g, m); o.frustumCulled = false; G.add(o);
     },
     buildSky(scene, renderer) {
-      BASE.buildSky.call(this, scene, renderer); const ball = this.sky.children[0], u = { uSkyT: U.uSkyT, uSkyM: U.uSkyM, uSkyL: U.uSkyL, uTime: U.uTime, uStars: U.uStars, uFlash: U.uFlash, uDay: U.uDay, uSunD: U.uSunD, uSunC: U.uSunC, uSunL: U.uSunL, uAmb: U.uAmb, uCloud: U.uCloud, uGrain: U.uGrain, uWind: U.uWind, uCov: U.uCov };
+      BASE.buildSky.call(this, scene, renderer); const ball = this.sky.children[0], u = { uSkyT: U.uSkyT, uSkyM: U.uSkyM, uSkyL: U.uSkyL, uTime: U.uTime, uStars: U.uStars, uFlash: U.uFlash, uDay: U.uDay, uSunD: U.uSunD, uSunC: U.uSunC, uSunL: U.uSunL, uAmb: U.uAmbS, uCloud: U.uCloud, uGrain: U.uGrain, uWind: U.uWind, uCov: U.uCov };
       ball.material.dispose(); ball.material = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u, vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: FIELD_SKY }); this.signs.visible = false;
     },
     readySky(name) { BASE.readySky.call(this, INTO[name] || (SKIES[name] ? name : 'noon')); },
     /** The sky by name; the island's names mean the nearest thing here. */
     setSky(name) {
-      BASE.setSky.call(this, INTO[name] || (SKIES[name] ? name : 'noon')); const k = this.skyK, q = (a, d) => (a == null ? d : a); this.sky0 = name; U.uCov.value = q(k.cov, 0.5); U.uDay.value = q(k.day, 1); U.uCoat.value = k.snow ? 1 : 0; U.uAmb.value.set(k.up).multiplyScalar(k.amb * 0.318); U.uAmbD.value.set(k.dn).multiplyScalar(k.amb * 0.318); U.uSunL.value.set(k.sun).multiplyScalar(k.sunI * 0.318); this.rainK = 0;
+      BASE.setSky.call(this, INTO[name] || (SKIES[name] ? name : 'noon')); const k = this.skyK, q = (a, d) => (a == null ? d : a); this.sky0 = name; U.uCov.value = q(k.cov, 0.5); U.uDay.value = q(k.day, 1); U.uCoat.value = k.snow ? 1 : 0; U.uAmb.value.set(k.up).multiplyScalar(k.amb * 0.318); U.uAmbS.value.copy(U.uAmb.value); /* the clouds' own: a light that falls over a battle does not reach them */ U.uAmbD.value.set(k.dn).multiplyScalar(k.amb * 0.318); U.uSunL.value.set(k.sun).multiplyScalar(k.sunI * 0.318); this.rainK = 0;
       if (typeof AIR !== 'undefined') AIR.sky(k); if (GFX.gunHemi) { GFX.gunHemi.color.set(k.up); GFX.gunHemi.groundColor.set(k.dn); GFX.gunHemi.intensity = Math.max(k.amb * 1.1, 2.9); GFX.gunKey.color.set(k.sun); GFX.gunKey.intensity = Math.max(k.sunI * 0.7, 1.7); GFX.gun.environment = GFX.world.environment; } /* what you hold mirrors the sky too, and stays readable under a dark one */
     },
     buildSea(G) {

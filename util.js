@@ -14,6 +14,7 @@ const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; el
 const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const fmt = (v, d = 0) => (Number.isFinite(v) ? v : 0).toFixed(d);
+const clockShort = t => { const n = Math.round(t), m = Math.floor(n / 60); return m + ':' + String(n - m * 60).padStart(2, '0'); }; // for a par or a limit
 const clockText = t => { const n = Math.max(0, Math.floor(t * 10 + 1e-6)), m = Math.floor(n / 600), q = n - m * 600; return m + ':' + String(Math.floor(q / 10)).padStart(2, '0') + '.' + (q % 10); };
 
 /** A small seeded generator, for looks and for building the map: never for play (that is rng()). */

@@ -55,7 +55,7 @@ function hardMat(o = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
   if (uGone > 0.0 && hash1(floor(vObj.xy * 5.0) + floor(vObj.z * 5.0) * 17.0) < uGone) discard;
   vec3 coat = uPaint; vec3 an = abs(vObjN); gFace = an.y > max(an.x, an.z) ? vObj.xz : (an.x > an.z ? vObj.zy : vObj.xy); float g1 = texture2D(uGrain, gFace * 0.09 + 0.37).r, g2 = texture2D(uGrain, gFace * 0.71).r;
-  if (uCamoS > 0.0) { vec2 cp = floor(vec2(vObj.x * 0.92 + vObj.y * 0.55, vObj.z + vObj.y * 0.38) / uCamoS) * uCamoS; float ca = textureLod(uGrain, cp * 0.062, 0.0).r + (hash1(cp * 7.0) - 0.5) * 0.12, cb = textureLod(uGrain, cp * 0.085 + 0.43, 0.0).r + (hash1(cp * 9.0 + 3.0) - 0.5) * 0.12; coat = ca > 0.54 ? uCamo[1] : uCamo[0]; if (cb > 0.6) coat = uCamo[2]; }
+  if (uCamoS > 0.0) { vec2 cp = floor(vec2(vObj.x * 0.92 + vObj.y * 0.55, vObj.z + vObj.y * 0.38) / uCamoS) * uCamoS; float cf = uCamoS < 0.05 ? 5.5 : 1.0; /* cloth has smaller patches than a hull */ float ca = textureLod(uGrain, cp * 0.062 * cf, 0.0).r + (hash1(cp * 7.0) - 0.5) * 0.12, cb = textureLod(uGrain, cp * 0.085 * cf + 0.43, 0.0).r + (hash1(cp * 9.0 + 3.0) - 0.5) * 0.12; coat = ca > 0.54 ? uCamo[1] : uCamo[0]; if (cb > 0.6) coat = uCamo[2]; }
   diffuseColor.rgb = mix(diffuseColor.rgb, coat, vG.y) * uTint;
   if (vG.x < 0.05) { // stains, dust that settles low, seams between the plates of anything big, bright metal where edges are rubbed
     float eg = min(min(vEdge.x, vEdge.y), vEdge.z), big = step(0.09, vG.w), drip = an.y < 0.6 ? texture2D(uGrain, vec2(gFace.x * 0.6, gFace.y * 0.045)).r : 0.5; gRough = (g2 - 0.5) * 0.3 + (g1 - 0.5) * 0.35;
@@ -80,7 +80,7 @@ const dull = (c, glow) => { const { r, g, b } = c; if (glow > 0.3 && (b > r * 1.
 /** What you hold on the second map: steel, tan and olive in place of the city's navy and neon, light enough to read against dark woods. */
 const ARM_COAT = { '#24365e': '#62645f', '#121829': '#41423f', '#3a4f86': '#83857d', '#3a1c4c': '#94805c', '#1d4a34': '#666c46', '#5a3a14': '#80592f', '#141a2c': '#35322b', '#1c2440': '#443f34', '#22315a': '#716a50', '#1ae4ff': '#ff6a30', '#7efe5b': '#ffa040' };
 /** Parts gathered into one geometry. Every shape call takes a colour and o: { rx, ry, rz, s, glow, paint, edge, soft }; soft rounds the light over a shape's corners. */
-class Kit {
+class Kit { // k.lean: small parts are left out and round ones get fewer corners, for figures far off
   constructor() { this.P = []; this.N = []; this.C = []; this.G = []; this.E = []; this.M = new THREE.Matrix4(); this.stack = []; }
   /** Run fn with everything it adds moved to (x, y, z), turned and scaled. */
   at(x, y, z, fn, o = {}) {
@@ -94,7 +94,7 @@ class Kit {
     const g = geo.index ? geo.toNonIndexed() : geo, a = g.attributes.position, n = a.count, s = o.s || 1;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0)), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s)).premultiply(this.M);
     const flip = m.determinant() < 0, pts = []; for (let i = 0; i < n; i++) pts.push(_v.fromBufferAttribute(a, i).applyMatrix4(m).clone());
-    _c.set(this.coat && this.coat[col] || col); const glow = this.plain ? dull(_c, o.glow || 0) : o.glow || 0, r = _c.r, gg = _c.g, b = _c.b, paint = o.paint || 0, edge = o.edge == null ? 0.8 : o.edge;
+    _c.set(this.coat && this.coat[col] || col); const glow = this.plain && !o.lit ? dull(_c, o.glow || 0) : o.glow || 0, r = _c.r, gg = _c.g, b = _c.b, paint = o.paint || 0, edge = o.edge == null ? 0.8 : o.edge;
     // A flat normal for each triangle, then: which of its edges are sharp enough to draw?
     const T = [], seen = new Map(), key = q => Math.round(q.x * 500) + ',' + Math.round(q.y * 500) + ',' + Math.round(q.z * 500);
     let lo = new THREE.Vector3(1e9, 1e9, 1e9), hi = new THREE.Vector3(-1e9, -1e9, -1e9); pts.forEach(q => { lo.min(q); hi.max(q); }); const size = clamp(hi.distanceTo(lo) / 40, 0.004, 1);
@@ -114,7 +114,7 @@ class Kit {
     }
     if (g !== geo) g.dispose(); return this;
   }
-  box(w, h, d, x, y, z, col, o) { return this.add(new THREE.BoxGeometry(w, h, d), x, y, z, col, o); }
+  box(w, h, d, x, y, z, col, o) { if (this.lean && Math.max(w, h, d) < 0.075 && !(o && o.glow)) return this; return this.add(new THREE.BoxGeometry(w, h, d), x, y, z, col, o); }
   /** A block whose top (w2 x d2, moved by sx, sz) differs from its bottom (w1 x d1). Its base sits at y. */
   frus(w1, d1, w2, d2, h, x, y, z, col, o = {}) {
     const a = w1 / 2, b = d1 / 2, c = w2 / 2, e = d2 / 2, sx = o.sx || 0, sz = o.sz || 0, B = [[-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b]], T = [[sx - c, h, sz - e], [sx + c, h, sz - e], [sx + c, h, sz + e], [sx - c, h, sz + e]];
@@ -122,9 +122,9 @@ class Kit {
   }
   quads(qs, x, y, z, col, o) { const p = []; for (const [a, b, c, d] of qs) { p.push(...a, ...b, ...c); if (d) p.push(...a, ...c, ...d); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return this.add(g, x, y, z, col, o); }
   /** A round or many-sided bar, r1 at the bottom, r2 at the top. o.ax: 'x' or 'z' lays it along that axis. */
-  cyl(r1, r2, h, n, x, y, z, col, o = {}) { const g = new THREE.CylinderGeometry(r2, r1, h, n, 1, !!o.open); if (o.turn) g.rotateY(o.turn); if (o.ax === 'z') g.rotateX(Math.PI / 2); else if (o.ax === 'x') g.rotateZ(-Math.PI / 2); return this.add(g, x, y, z, col, Object.assign({ sharp: n > 9 ? 0.75 : 0.9 }, o)); }
-  ball(r, x, y, z, col, o = {}) { return this.add(new THREE.IcosahedronGeometry(r, o.detail == null ? 1 : o.detail), x, y, z, col, o); }
-  ring(R, r, n, m, x, y, z, col, o = {}) { return this.add(new THREE.TorusGeometry(R, r, m, n, o.arc || TAU), x, y, z, col, Object.assign({ edge: 0 }, o)); }
+  cyl(r1, r2, h, n, x, y, z, col, o = {}) { if (this.lean) { if (Math.max(r1, r2) < 0.013 || Math.max(r1, r2, h) < 0.06 && !o.glow) return this; n = Math.min(n, 5); } const g = new THREE.CylinderGeometry(r2, r1, h, n, 1, !!o.open); if (o.turn) g.rotateY(o.turn); if (o.ax === 'z') g.rotateX(Math.PI / 2); else if (o.ax === 'x') g.rotateZ(-Math.PI / 2); return this.add(g, x, y, z, col, Object.assign({ sharp: n > 9 ? 0.75 : 0.9 }, o)); }
+  ball(r, x, y, z, col, o = {}) { if (this.lean && r < 0.04 && !o.glow) return this; return this.add(new THREE.IcosahedronGeometry(r, this.lean ? 0 : o.detail == null ? 1 : o.detail), x, y, z, col, o); }
+  ring(R, r, n, m, x, y, z, col, o = {}) { if (this.lean) { n = Math.min(n, 9); m = 3; } return this.add(new THREE.TorusGeometry(R, r, m, n, o.arc || TAU), x, y, z, col, Object.assign({ edge: 0 }, o)); }
   /** A flat outline [[x, z], ...] with thickness t: wings, fins, floors. */
   slab(pts, t, x, y, z, col, o = {}) { const s = new THREE.Shape(); pts.forEach((p, i) => (i ? s.lineTo(p[0], -p[1]) : s.moveTo(p[0], -p[1]))); const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, -t / 2, 0); return this.add(g, x, y, z, col, o); }
   /** A side view [[z, y], ...] pulled out to a width across x. */

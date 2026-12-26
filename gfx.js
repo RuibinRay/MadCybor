@@ -24,8 +24,8 @@ const POST = {
     this.mBright = M({ t: { value: null }, p: { value: new THREE.Vector2() }, lo: { value: 0.62 } }, 'uniform sampler2D t; uniform vec2 p; uniform float lo; varying vec2 vUv; vec3 g(vec2 o) { vec3 c = texture2D(t, vUv + o * p).rgb; c = all(lessThan(abs(c), vec3(1e5))) ? min(c, vec3(14.0)) : vec3(0.0); /* one broken pixel must not spread over the whole picture */ float l = max(c.r, max(c.g, c.b)); c *= smoothstep(lo, lo * 1.86, l); return c / (1.0 + 0.18 * l); } void main() { gl_FragColor = vec4((g(vec2(-1.0, -1.0)) + g(vec2(1.0, -1.0)) + g(vec2(-1.0, 1.0)) + g(vec2(1.0, 1.0))) * 0.25, 1.0); }');
     this.mDown = M({ t: { value: null }, p: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 p; varying vec2 vUv; void main() { vec3 c = texture2D(t, vUv).rgb * 4.0 + texture2D(t, vUv - p).rgb + texture2D(t, vUv + p).rgb + texture2D(t, vUv + vec2(p.x, -p.y)).rgb + texture2D(t, vUv - vec2(p.x, -p.y)).rgb; gl_FragColor = vec4(c * 0.125, 1.0); }');
     this.mUp = M({ t: { value: null }, p: { value: new THREE.Vector2() }, k: { value: 1 } }, 'uniform sampler2D t; uniform vec2 p; uniform float k; varying vec2 vUv; void main() { vec3 c = texture2D(t, vUv + vec2(-p.x, -p.y)).rgb + texture2D(t, vUv + vec2(p.x, -p.y)).rgb + texture2D(t, vUv + vec2(-p.x, p.y)).rgb + texture2D(t, vUv + p).rgb + 2.0 * (texture2D(t, vUv + vec2(p.x * 1.6, 0.0)).rgb * 0.5 + texture2D(t, vUv - vec2(p.x * 1.6, 0.0)).rgb * 0.5); gl_FragColor = vec4(c * k / 6.0, 1.0); }', { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
-    this.mLast = M({ tS: { value: null }, tB: { value: null }, uPx: { value: new THREE.Vector2() }, uGlow: { value: 0.4 }, uHurt: { value: 0 }, uSpeed: { value: 0 }, uFeed: { value: 0 }, uFade: { value: 0 }, uT: { value: 0 }, uAA: { value: 1 }, uFringe: { value: 0.011 } }, `
-uniform sampler2D tS, tB; uniform vec2 uPx; uniform float uGlow, uHurt, uSpeed, uFeed, uFade, uT, uAA, uFringe; varying vec2 vUv;
+    this.mLast = M({ tS: { value: null }, tB: { value: null }, uPx: { value: new THREE.Vector2() }, uGlow: { value: 0.4 }, uHurt: { value: 0 }, uSpeed: { value: 0 }, uFeed: { value: 0 }, uFade: { value: 0 }, uT: { value: 0 }, uAA: { value: 1 }, uFringe: { value: 0.011 }, uNV: { value: 0 }, uNG: { value: 15 } }, `
+uniform sampler2D tS, tB; uniform vec2 uPx; uniform float uGlow, uHurt, uSpeed, uFeed, uFade, uT, uAA, uFringe, uNV, uNG; varying vec2 vUv;
 float h1(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float lum(vec3 c) { float l = dot(c, vec3(0.3, 0.59, 0.11)); return l / (1.0 + l); }
 vec3 tm(vec3 c) { return c / (1.0 + dot(c, vec3(0.3, 0.59, 0.11))); }
@@ -43,6 +43,9 @@ void main() {
   float ab = r2 * uFringe + 0.03 * uHurt * r2; if (r2 > 0.09 && ab > 3e-4) { c.r = mix(c.r, texture2D(tS, uv + d * ab).r, 0.75); c.b = mix(c.b, texture2D(tS, uv - d * ab).b, 0.75); }
   c += texture2D(tB, uv).rgb * uGlow;
   if (uFeed > 0.0) { float l = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(c, vec3(0.35, 1.0, 0.8) * l * 1.15 + 0.01, 0.42 * uFeed); c *= 1.0 - 0.14 * uFeed * step(0.5, fract(uv.y * 210.0)); c += (h1(uv * 900.0 + uT) - 0.5) * 0.03 * uFeed; }
+  if (uNV > 0.0) { // the goggles: little light made into much, all of it green, with grain, and dark round the rim
+    float l = dot(max(c, 0.0), vec3(0.36, 0.48, 0.16)), g = 1.0 - exp(-l * uNG), n = h1(floor(gl_FragCoord.xy / 2.0) + floor(uT * 24.0) * 7.3) - 0.5; g = max(0.0, g + n * (0.1 - 0.06 * g)) * (1.0 - 0.07 * step(0.5, fract(gl_FragCoord.y / 3.0)));
+    vec3 q = mix(vec3(0.03, 0.42, 0.13), vec3(0.62, 1.0, 0.66), g * g) * g * 0.78 + vec3(0.0, 0.012, 0.004); q *= 1.0 - 0.94 * smoothstep(0.2, 0.42, r2 * 1.12); c = mix(c, q, uNV); }
   c *= 1.0 - r2 * 1.15; float edge = smoothstep(0.1, 0.5, r2 * 1.5); c = mix(c, vec3(1.0, 0.07, 0.1) * (0.25 + min(0.42, dot(c, vec3(0.5)))), edge * uHurt * 0.75);
   gl_FragColor = vec4(max(c, 0.0) * (1.0 - uFade), 1.0);
   #include <tonemapping_fragment>
@@ -67,7 +70,7 @@ const SMALL_HDR = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat }
 /** One of every model this map's exams bring on: [how to make it, is it held in the hands]. For the warm-up. */
 const stockList = () => {
   const P = 0x2b6fd6, one = k => [() => MODEL[k]()], L = ['vector', 'comet', 'titan'].map(k => [() => MODEL.car(k, P, 0x19e3ff)]).concat(['tank', 'boat', 'prop', 'jet', 'gunship', 'drone'].map(k => [() => MODEL[k](P)]), ['scrap', 'hauler'].map(k => [() => MODEL.raider(k)]), ['trooper', 'skitter', 'sentry', 'moth', 'ntank', 'njet', 'nboat', 'spire', 'golem', 'boss', 'relay'].map(one));
-  if (MAP.field) L.push(...['gunpit', 'radar', 'fuel', 'parked', 'rack', 'frigate', 'divisor'].map(one), [() => MODEL.trooper(ALLY, 'cadet')], [() => ({ g: new THREE.InstancedMesh(flameGeo(), glowMat(0xffa860, 1.5), 1) })]); else L.push(...['silo', 'core', 'target', 'popup'].map(one)); return L.concat([[() => gateModel('circle', 8, '#19e3ff')]], ARM_IDS.map(id => [() => MODEL.arm(id), true]));
+  if (MAP.field) L.push(...['gunpit', 'radar', 'fuel', 'parked', 'rack', 'frigate', 'divisor', 'lamp', 'origin', 'turret', 'barrier', 'asymptote', 'print'].map(one), ...STUFFS.map(k => [() => MODEL.cache(k)]), [() => MODEL.trooper(ALLY, 'cadet')], ...Object.keys(CELLS).map(k => [() => guardModel(CELLS[k])]), [() => redden(MODEL.gunship(0x5a1424))], [() => ({ g: new THREE.InstancedMesh(flameGeo(), glowMat(0xffa860, 1.5), 1) })]); else L.push(...['silo', 'core', 'target', 'popup'].map(one)); return L.concat([[() => gateModel('circle', 8, '#19e3ff')]], ARM_IDS.map(id => [() => MODEL.arm(id), true]));
 };
 
 const GFX = {
@@ -87,7 +90,7 @@ const GFX = {
     r.setPixelRatio(pr); r.setSize(w, h, false); for (const c of [this.cam, this.gunCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } POST.size(Math.floor(w * pr), Math.floor(h * pr), CHEAP ? 0 : GS.msaa); FX.sizes(h * pr);
   },
   render(gun) {
-    if (!this.ok) return; this.gunOn = gun; const u = POST.mLast.uniforms; u.uHurt.value = this.hurt * (WORLD.skyK && WORLD.skyK.day ? 0.62 : 1); u.uSpeed.value = CHEAP ? 0 : this.speed; u.uFeed.value = this.feed; u.uFade.value = this.fade; u.uT.value = U.uTime.value % 100; { const k = WORLD.skyK || {}; u.uGlow.value = tune.bloom * (k.glow == null ? 1 : k.glow); u.uFringe.value = k.day ? 0 : 0.011; POST.mBright.uniforms.lo.value = k.lo || 0.62; this.renderer.toneMappingExposure = 1.12 * (k.expo || 1) * (WORLD.eye || 1); } u.uAA.value = CHEAP || GS.msaa ? 0 : 1; this.renderer.info.reset(); POST.render(this.renderer, this.world, this.cam, gun ? this.gun : null, this.gunCam, !CHEAP && GS.bloom && !GS.bloomOff);
+    if (!this.ok) return; this.gunOn = gun; const u = POST.mLast.uniforms; u.uHurt.value = this.hurt * (WORLD.skyK && WORLD.skyK.day ? 0.62 : 1); u.uSpeed.value = CHEAP ? 0 : this.speed; u.uFeed.value = this.feed; u.uNV.value = NIGHT.gog; u.uNG.value = tune.goggles_gain; u.uFade.value = this.fade; u.uT.value = U.uTime.value % 100; { const k = WORLD.skyK || {}; u.uGlow.value = tune.bloom * (k.glow == null ? 1 : k.glow); u.uFringe.value = k.day ? 0 : 0.011; POST.mBright.uniforms.lo.value = k.lo || 0.62; this.renderer.toneMappingExposure = 1.12 * (k.expo || 1) * (WORLD.eye || 1); } u.uAA.value = CHEAP || GS.msaa ? 0 : 1; this.renderer.info.reset(); POST.render(this.renderer, this.world, this.cam, gun ? this.gun : null, this.gunCam, !CHEAP && GS.bloom && !GS.bloomOff);
   },
   /** What one picture costs the graphics card, in milliseconds: the last one is drawn again and waited for. */
   cost() {
