@@ -37,8 +37,9 @@ float codeRain(vec2 p, float t) {
 
 // ---- The hard-light material ------------------------------------------------------------------------------
 // Vertex data: color; aG = (glow, how much is paint, edge strength, part size / 40 m); aEdge = metres to each edge of the triangle.
+// Shapes from Blender (warGeo) set the edge strength to -1, and aEdge = (baked shade, worn edge, ten times the metal + the roughness).
 const HARD_V = 'attribute vec4 aG;\nattribute vec3 aEdge;\nvarying vec4 vG;\nvarying vec3 vEdge;\nvarying vec3 vObj;\nvarying vec3 vObjN;\n';
-const HARD_F = GLSL_HASH + 'uniform vec3 uPaint, uEdgeC, uTint, uDustC; uniform vec3 uCamo[3]; uniform float uEdgeK, uEdgeW, uHit, uGone, uNeon, uGlowK, uFill, uFoe, uCamoS, uPanel, uGrit, uWear, uDustK, uShine; uniform sampler2D uGrain;\nvarying vec4 vG;\nvarying vec3 vEdge;\nvarying vec3 vObj;\nvarying vec3 vObjN;\nfloat gRough = 0.0, gSeam = 0.0; vec2 gFace;\n';
+const HARD_F = GLSL_HASH + 'uniform vec3 uPaint, uEdgeC, uTint, uDustC; uniform vec3 uCamo[3]; uniform float uEdgeK, uEdgeW, uHit, uGone, uNeon, uGlowK, uFill, uFoe, uCamoS, uPanel, uGrit, uWear, uDustK, uShine; uniform sampler2D uGrain;\nvarying vec4 vG;\nvarying vec3 vEdge;\nvarying vec3 vObj;\nvarying vec3 vObjN;\nfloat gRough = 0.0, gSeam = 0.0, fOcc = 0.0, fWear = 0.0, fM = 0.0, fR = 0.0; vec2 gFace; bool fine = false;\n';
 /** The material of every machine and building. o: paint, edge (colours), edgeK (how bright the edges glow), edgeW (how wide: 1 is for vehicles, less for what you hold), metal, rough, camo ([three colours] painted over the paint), camoS (the size of its blocks, metres), panel (metres between seams in big faces), grit (how stained and rough it is). Its live numbers are in userData.u. */
 function hardMat(o = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: o.metal == null ? 0.4 : o.metal, roughness: o.rough == null ? 0.5 : o.rough, side: o.side || THREE.FrontSide });
@@ -57,20 +58,30 @@ function hardMat(o = {}) {
   vec3 coat = uPaint; vec3 an = abs(vObjN); gFace = an.y > max(an.x, an.z) ? vObj.xz : (an.x > an.z ? vObj.zy : vObj.xy); float g1 = texture2D(uGrain, gFace * 0.09 + 0.37).r, g2 = texture2D(uGrain, gFace * 0.71).r;
   if (uCamoS > 0.0) { vec2 cp = floor(vec2(vObj.x * 0.92 + vObj.y * 0.55, vObj.z + vObj.y * 0.38) / uCamoS) * uCamoS; float cf = uCamoS < 0.05 ? 5.5 : 1.0; /* cloth has smaller patches than a hull */ float ca = textureLod(uGrain, cp * 0.062 * cf, 0.0).r + (hash1(cp * 7.0) - 0.5) * 0.12, cb = textureLod(uGrain, cp * 0.085 * cf + 0.43, 0.0).r + (hash1(cp * 9.0 + 3.0) - 0.5) * 0.12; coat = ca > 0.54 ? uCamo[1] : uCamo[0]; if (cb > 0.6) coat = uCamo[2]; }
   diffuseColor.rgb = mix(diffuseColor.rgb, coat, vG.y) * uTint;
-  if (vG.x < 0.05) { // stains, dust that settles low, seams between the plates of anything big, bright metal where edges are rubbed
+  fine = vG.z < -0.5;
+  if (fine) { // modelled in Blender: grime in the hollows, dust on top and low down, paint rubbed through to metal along the edges
+    fOcc = clamp(vEdge.x, 0.0, 1.0); fWear = vEdge.y; float pk = vEdge.z + 0.0005; fM = floor(pk) * 0.1; fR = fract(pk);
+    if (vG.x < 0.05) {
+      if (vG.w < 0.045) { g1 = texture2D(uGrain, gFace * 0.6 + 0.37).r; g2 = texture2D(uGrain, gFace * 4.3).r; } float g3 = texture2D(uGrain, gFace * (vG.w < 0.045 ? 14.0 : 2.3) + 0.17).r, drip = an.y < 0.6 ? texture2D(uGrain, vec2(gFace.x * 1.3, gFace.y * 0.09)).r : 0.5;
+      diffuseColor.rgb *= (1.0 + uGrit * ((g1 - 0.5) * 0.45 + (g2 - 0.5) * 0.3 + (g3 - 0.5) * 0.18 + (drip - 0.55) * 0.35)) * (1.0 - 0.5 * fOcc);
+      float dust = clamp(uDustK * (smoothstep(1.4, 0.1, vObj.y) * 0.6 * step(0.045, vG.w) + fOcc * 0.9 + smoothstep(0.35, 0.9, vObjN.y) * 0.25) * smoothstep(0.2, 0.8, g1 * 0.6 + g2 * 0.5), 0.0, 0.75); diffuseColor.rgb = mix(diffuseColor.rgb, uDustC, dust);
+      float px = max(max(fwidth(vObj.x), fwidth(vObj.y)), fwidth(vObj.z)), rub = fWear * smoothstep(0.38, 0.62, g2 * 0.6 + g3 * 0.4) * min(1.0, 0.45 + uWear) * 0.8 * (vG.w < 0.045 ? 1.0 : clamp(1.5 - px * 90.0, 0.12, 1.0)); /* thinner than a dot, a bright edge would only flicker */ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.385, 0.39), rub); fM = mix(fM, 0.75, rub); gRough = (g2 - 0.5) * 0.25 + (g1 - 0.5) * 0.22 + (g3 - 0.5) * 0.12 + dust * 0.35 - rub * 0.2; }
+  } else if (vG.x < 0.05) { // stains, dust that settles low, seams between the plates of anything big, bright metal where edges are rubbed
     float eg = min(min(vEdge.x, vEdge.y), vEdge.z), big = step(0.09, vG.w), drip = an.y < 0.6 ? texture2D(uGrain, vec2(gFace.x * 0.6, gFace.y * 0.045)).r : 0.5; gRough = (g2 - 0.5) * 0.3 + (g1 - 0.5) * 0.35;
     diffuseColor.rgb *= 1.0 + uGrit * ((g1 - 0.5) * 0.7 + (g2 - 0.5) * 0.35 + (drip - 0.55) * 0.5 * big);
     if (uPanel > 0.0 && big > 0.5) { vec2 q = abs(fract(gFace / uPanel + 0.5) - 0.5) * uPanel; float sw = max(fwidth(gFace.x), fwidth(gFace.y)), s = 1.0 - smoothstep(0.012, 0.03 + sw, min(q.x, q.y)); s *= clamp(1.6 - sw * 9.0, 0.0, 1.0); gSeam = s; diffuseColor.rgb *= 1.0 - 0.6 * s; vec2 id = floor(gFace / uPanel + 0.5); diffuseColor.rgb *= 0.93 + 0.14 * hash1(id + vG.w * 91.0); }
     float dust = uDustK * smoothstep(1.5, 0.0, vObj.y) * smoothstep(0.25, 0.8, g1 * 0.6 + g2 * 0.5); diffuseColor.rgb = mix(diffuseColor.rgb, uDustC, dust); gRough += dust * 0.4;
     float rub = (1.0 - smoothstep(0.0, 0.05 * uEdgeW + 0.004, eg)) * smoothstep(0.42, 0.62, g2) * uWear * vG.z; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.37, 0.39), rub * 0.75); gRough -= rub * 0.25; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + gRough, 0.12, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp((fine ? fR : roughness) + gRough, fine ? 0.05 : 0.12, 1.0);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fine ? fM : metalness;')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  radiance *= uShine * (1.0 - 0.6 * gSeam);' + up)
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  if (fine) { float ao = 1.0 - 0.8 * fOcc; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= 1.0 - 0.25 * fOcc; reflectedLight.directSpecular *= 1.0 - 0.5 * fOcc; }')
       .replace('#include <emissivemap_fragment>', `
   { float e = min(min(vEdge.x, vEdge.y), vEdge.z), ew = fwidth(e), size = max(vG.w * 40.0, 0.05), keep = clamp(1.35 - ew * 9.0 / size, 0.0, 1.0);
     float line = (1.0 - smoothstep(0.008 * uEdgeW + ew * 0.35, 0.022 * uEdgeW + ew * 1.45, e)) * vG.z * keep + (1.0 - keep) * uFill * uFoe; // far off, thin lines fade out: enemies glow all over instead
+    if (fine) { keep = clamp(1.35 - max(max(fwidth(vObj.x), fwidth(vObj.y)), fwidth(vObj.z)) * 9.0 / size, 0.0, 1.0); line = fWear * keep * ${MAP.field ? '0.0' : '0.3'} + (1.0 - keep) * uFill * uFoe; }
     totalEmissiveRadiance += diffuseColor.rgb * vG.x * 2.4 * uGlowK + uEdgeC * line * uNeon * uEdgeK * 1.25 + vec3(1.0, 0.85, 0.8) * uHit + uEdgeC * step(0.001, uGone) * 0.5; }`);
   };
-  m.customProgramCacheKey = () => 'hard2';
+  m.customProgramCacheKey = () => 'hard3';
   return m;
 }
 
@@ -158,6 +169,31 @@ function propGeo(name) {
   for (const q of M.groups) { const [hex, glow] = PROP_MATS[q.mat] || PROP_MATS.metal; _c.set(hex); for (let t = q.start; t < q.start + q.count; t++) { const i = idx[t], k = oc && !glow ? oc[i * 3] / 255 : 1; col[i * 3] = _c.r * k; col[i * 3 + 1] = _c.g * k; col[i * 3 + 2] = _c.b * k; aG[i * 4] = glow; } }
   const g = new THREE.BufferGeometry(), A = (nm, a, k) => g.setAttribute(nm, new THREE.BufferAttribute(a, k)); A('position', pos, 3); A('normal', nor, 3); A('color', col, 3); A('aG', aG, 4); A('aEdge', aE, 3); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); g.userData.shared = true;
   return (_forged[key] = g);
+}
+
+// The machines and weapons of blender/build_war.py. What their faces are made of, in the order warlib.py numbers them: the colour on the
+// island by night, the colour on the second map by day (@ takes it from NULL's), metal, roughness, glow on each map, how much is paint.
+const WAR_LOOK = {
+  paint: ['#24365e', '#8a7a5a', 0.2, 0.62, 0, 0, 1], paint2: ['#141d36', '#47412f', 0.2, 0.6, 0, 0, 0.45], dark: ['#0e1424', '#2a2925', 0.4, 0.55], steel: ['#6c7893', '#6d6c66', 0.8, 0.44], bright: ['#cfd8ea', '#bab8b0', 1, 0.22], rubber: ['#0c0d11', '#1d1c1a', 0, 0.92], glass: ['#0a1626', '#0b1216', 0.5, 0.07], lens: ['#1a5cff', '#1b3446', 0.4, 0.08, 0.5, 0.1],
+  glow: ['#19e3ff', '#4d4a3b', 0, 0.8, 1, 0], head: ['#dff3ff', '#fff0cf', 0, 0.3, 1, 0.3], tail: ['#ff2440', '#8e1f1a', 0, 0.4, 1, 0.3], amber: ['#ffb020', '#c77a1a', 0, 0.4, 0.9, 0.25], mark: ['#b9cbee', '#d6cfba', 0, 0.75], mark2: ['#19e3ff', '#d9d1b8', 0, 0.75, 0.6, 0], cloth: ['#2a3352', '#6f684f', 0, 0.95], heat: ['#2c2430', '#453a33', 0.7, 0.55],
+  void: ['#020308', '#070706', 0, 1], track: ['#1a2036', '#3a3733', 0.6, 0.6], brass: ['#d09a48', '#b08a44', 1, 0.3], poly: ['#141a2c', '#31312d', 0, 0.62], poly2: ['#2d3c66', '#7f6f52', 0, 0.68], glove: ['#141a2c', '#3a392f', 0, 0.88], glove2: ['#23406e', '#565040', 0, 0.8], sleeve: ['#1d2a4d', '#6b6248', 0, 0.95, 0, 0, 0.5],
+  wood: ['#5a3a4a', '#6b4c2e', 0, 0.7], hot: ['#ff7a30', '#ff6a20', 0, 1, 1, 1], cloth2: ['#3a2f52', '#4f5238', 0, 0.9], foe: ['@panel', '@panel', 0.3, 0.6], foe2: ['@dark', '@dark', 0.4, 0.55], foeglow: ['@glow', '@glow', 0, 1, 1, 1], wire: ['#0e1220', '#1c1b18', 0.3, 0.6], coat: ['#24365e', '#62645f', 0.3, 0.55, 0, 0, 1], foe3: ['#6a1c3c', '#7a2226', 0.3, 0.58], pale: ['#b9a0b4', '#8f8779', 0.5, 0.45],
+  lit: ['$', '$', 0, 0.5, 1, 0.8], sage: ['#3a1c4c', '#5d6250', 0.05, 0.64], moss: ['#1d4a34', '#4e5537', 0.05, 0.64], slate: ['#2a3350', '#43474a', 0.55, 0.4], ice: ['#1d3b52', '#59676c', 0.35, 0.46], plum: ['#33265a', '#5b5367', 0.3, 0.5], ochre: ['#4f4320', '#86713f', 0.3, 0.5], shell: ['#a83a4a', '#8c2f22', 0, 0.55], /* $: the weapon's own colour */
+};
+const LIT_OF = { arm_iterator: '#1ae4ff', arm_divider: '#ffb020', arm_tangent: '#ff5ad8', arm_factorial: '#7efe5b', arm_limit: '#dfe8ff', arm_sine: '#7fe9ff', arm_chain: '#b98cff', arm_disc: '#ffd37a' };
+let _warLook = null;
+const warLook = () => _warLook || (_warLook = Object.values(WAR_LOOK).map(q => { const h = MAP.field ? q[1] : q[0]; return { own: h === '$', c: new THREE.Color(h[0] === '@' ? FOE[h.slice(1)] : h === '$' ? '#ffffff' : h), glow: (MAP.field ? q[5] : q[4]) || 0, paint: q[6] || 0, pack: Math.round(q[2] * 10) + clamp(q[3], 0.02, 0.98) }; }));
+/** One part of a machine or a weapon from assets/machines.js in the hard-light material's format. A half is mirrored to a whole, and what is not even (the same name with _odd) joins it. far: the light make. */
+function warGeo(id, part, far) {
+  const key = 'war:' + id + ':' + part + (far ? ':far' : ''); if (_forged[key]) return _forged[key]; const K = window.WARKIT && window.WARKIT[id], S = K ? K[far ? 'far' : 'mesh'] : {}, L = warLook(), own = new THREE.Color(LIT_OF[id] || '#19e3ff'); let n = 0, t = 0, v = 0, e = 0;
+  const D = [S[part], S[part + '_odd']].filter(Boolean).map(r => { const q = { p: new Int16Array(b64(r.p).buffer), n: new Int8Array(b64(r.n).buffer), o: b64(r.o), s: b64(r.s), i: new Uint16Array(b64(r.i).buffer), k: r.k, h: r.h ? 2 : 1 }; n += q.o.length * q.h; t += q.i.length * q.h; return q; }); if (!n) return forge('war:none', k => k.box(0.01, 0.01, 0.01, 0, 0, 0, '#000000', { edge: 0 }));
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), aG = new Float32Array(n * 4), aE = new Float32Array(n * 3), idx = new (n > 65535 ? Uint32Array : Uint16Array)(t);
+  for (const q of D) for (let h = 0; h < q.h; h++) {
+    const f = h ? -1 : 1, a = v; for (let j = 0; j < q.i.length; j += 3) { idx[e++] = a + q.i[j]; idx[e++] = a + q.i[j + (h ? 2 : 1)]; idx[e++] = a + q.i[j + (h ? 1 : 2)]; }
+    for (let j = 0; j < q.o.length; j++, v++) { const m = L[q.s[j] & 127], c = m.own ? own : m.c, i = v * 3; pos[i] = q.p[j * 3] * q.k * f; pos[i + 1] = q.p[j * 3 + 1] * q.k; pos[i + 2] = q.p[j * 3 + 2] * q.k; nor[i] = q.n[j * 3] / 127 * f; nor[i + 1] = q.n[j * 3 + 1] / 127; nor[i + 2] = q.n[j * 3 + 2] / 127; col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; aG[v * 4] = m.glow; aG[v * 4 + 1] = m.paint; aG[v * 4 + 2] = -1; aE[i] = q.o[j] / 255; aE[i + 1] = q.s[j] >> 7; aE[i + 2] = m.pack; }
+  }
+  const g = new THREE.BufferGeometry(), A = (nm, a, k) => g.setAttribute(nm, new THREE.BufferAttribute(a, k)); A('position', pos, 3); A('normal', nor, 3); A('color', col, 3); A('aG', aG, 4); A('aEdge', aE, 3); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); g.userData.shared = true;
+  const size = clamp(g.boundingSphere.radius * 2 / 40, 0.004, 1); for (let i = 3; i < aG.length; i += 4) aG[i] = size; return (_forged[key] = g);
 }
 
 // The cars. Each point carries the number of its material; one shader looks up colour, metal, roughness and shine.

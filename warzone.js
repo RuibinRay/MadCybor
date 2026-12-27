@@ -14,9 +14,23 @@ const HUE = { stone: '#8f8c82', old: '#79756b', sand: '#a48e66', cloth: '#666449
 
 /** One still shape from a whole figure, for machines that only stand about or fly past. */
 function fuse(M) {
-  M.g.updateMatrixWorld(true); const A = { position: [], normal: [], color: [], aG: [], aEdge: [] }, v = new THREE.Vector3(), nm = new THREE.Matrix3();
-  M.g.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.aG) return; for (let q = o; q; q = q.parent) if (!q.visible) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, a = g.attributes; nm.getNormalMatrix(o.matrixWorld); for (let i = 0; i < a.position.count; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld); A.position.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); A.normal.push(v.x, v.y, v.z); } for (const k of ['color', 'aG', 'aEdge']) for (const x of a[k].array) A[k].push(x); });
-  const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, new THREE.Float32BufferAttribute(A[k], k === 'aG' ? 4 : 3)); g.computeBoundingSphere(); g.userData.shared = true; return g;
+  M.g.updateMatrixWorld(true); const A = { position: [], normal: [], color: [], aG: [], aEdge: [] }, I = [], v = new THREE.Vector3(), nm = new THREE.Matrix3(), w = new THREE.Matrix4(), t = new THREE.Matrix4();
+  M.g.traverse(o => {
+    if (!o.isMesh || !o.geometry.attributes.aG) return; for (let q = o; q; q = q.parent) if (!q.visible) return; const g = o.geometry, a = g.attributes, n = a.position.count, many = o.isInstancedMesh;
+    for (let c = 0; c < (many ? o.count : 1); c++) {
+      w.copy(o.matrixWorld); if (many) { o.getMatrixAt(c, t); w.multiply(t); } nm.getNormalMatrix(w); const b = A.position.length / 3;
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(w); A.position.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); A.normal.push(v.x, v.y, v.z); } for (const k of ['color', 'aG', 'aEdge']) for (const x of a[k].array) A[k].push(x); if (g.index) for (const i of g.index.array) I.push(b + i); else for (let i = 0; i < n; i++) I.push(b + i);
+    }
+  });
+  const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, new THREE.Float32BufferAttribute(A[k], k === 'aG' ? 4 : 3)); g.setIndex(I); g.computeBoundingSphere(); g.userData.shared = true; return g;
+}
+/** Rows of parked machines that have two makes: those near the eye are drawn in full, the others in the light make. */
+const ROWS = [];
+function rowsNear(c) {
+  for (const r of ROWS) {
+    let bits = 0; r.L.forEach((m, i) => { const e = m.elements; if (Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) < tune.far_make * 0.8 * r.see) bits |= 1 << i; }); if (bits === r.bits) continue; r.bits = bits; let a = 0, b = 0;
+    r.L.forEach((m, i) => { if (bits >> i & 1) r.near.setMatrixAt(a++, m); else r.far.setMatrixAt(b++, m); }); r.near.count = a; r.far.count = b; r.near.visible = a > 0; r.far.visible = b > 0; r.near.instanceMatrix.needsUpdate = r.far.instanceMatrix.needsUpdate = true;
+  }
 }
 
 /** A place on this map: the island's building site, and everything a battlefield is made of. */
@@ -88,7 +102,8 @@ class Post extends Site {
     this.k.at(x, y, z, k => { const a = R() * 2 - 1; k.frus(2.3, 6.2, 2.1, 5.2, 1.0, 0, 0.5, 0, HUE.char, { edge: 0.5 }); for (const s of [-1, 1]) { k.side([[-3.2, 0.5], [-2.6, 0], [2.6, 0], [3.3, 0.6], [2.9, 1.15], [-2.9, 1.15]], 0.66, s * 1.5, 0, 0, '#241d19', { edge: 0.3 }); for (let i = 0; i < 4; i++) k.cyl(0.36, 0.36, 0.1, 8, s * 1.86, 0.46, -1.9 + i * 1.25, HUE.rust, { ax: 'x', edge: 0 }); } k.at(a * 0.5, 1.45, -0.4, t => { t.frus(2.3, 3.0, 1.6, 2.0, 0.72, 0, 0, 0, HUE.rust, { edge: 0.5 }); t.cyl(0.12, 0.09, 4.2, 7, 0, 0.18, 3.2, HUE.char, { ax: 'z', edge: 0, rx: 0.1 }); t.cyl(0.42, 0.42, 0.12, 8, 0.5, 0.86, -0.4, HUE.char, { edge: 0.3, rx: 0.9 }); }, { ry: a * 2.6, rz: a * 0.16 }); }, { ry: rot }); this.wall(x, y, z, 3.4, 1.9, 6.2, rot);
   }
   /** Still machines of one kind, all in one mesh. L: [across, along, heading, height]; size: the block each one leaves, or a list of blocks [across, bottom, along, width, height, length]. */
-  row(G, make, L, up, size) { const H = size[0].length ? size : [[0, 0, 0, ...size]], M = make(), o = new THREE.InstancedMesh(fuse(M), M.m, L.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1); M.m.userData.shared = true; L.forEach(([x, z, r, y], i) => { m.compose(new THREE.Vector3(this.x + x, this.y + (y || 0) + up, this.z + z), q.setFromAxisAngle(_up, r), s); o.setMatrixAt(i, m); for (const q of H) { const p = this.turn(x, z, r, q[0], q[2]); this.wall(p[0], (y || 0) + q[1], p[1], q[3], q[4], q[5], r); } }); o.computeBoundingSphere(); o.castShadow = o.receiveShadow = true; G.add(o); return o; }
+  /** size: [wide, high, long] of what you bump into, or a list of [x, y, z, wide, high, long]. see: how many times farther than usual it is drawn in full. */
+  row(G, make, L, up, size, see = 1) { const H = size[0].length ? size : [[0, 0, 0, ...size]], M = make(), o = new THREE.InstancedMesh(fuse(M), M.m, L.length), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), all = []; M.m.userData.shared = true; L.forEach(([x, z, r, y], i) => { const m = new THREE.Matrix4().compose(new THREE.Vector3(this.x + x, this.y + (y || 0) + up, this.z + z), q.setFromAxisAngle(_up, r), s); all.push(m); o.setMatrixAt(i, m); for (const q of H) { const p = this.turn(x, z, r, q[0], q[2]); this.wall(p[0], (y || 0) + q[1], p[1], q[3], q[4], q[5], r); } }); o.computeBoundingSphere(); o.castShadow = o.receiveShadow = true; G.add(o); if (M.lods.length) { M.near(1e9); const f = new THREE.InstancedMesh(fuse(M), M.m, L.length); f.boundingSphere = o.boundingSphere.clone(); f.castShadow = f.receiveShadow = true; G.add(f); ROWS.push({ near: o, far: f, L: all, bits: -1, see }); } return o; }
 
   // ---- A shelled house ----
   /** Walls with holes for windows, torn off at the top, and what fell out of them. hurt: 0 whole, 1 hardly there. */
@@ -146,6 +161,27 @@ if (MAP.field) {
       for (const [x, z, r] of [[-60, 66, 0.2], [-54, 68, 0.5], [-57, 72, 0], [150, -250, 0], [153, -250, 0.1], [151, -246, 0.6]]) S.crate(x, z, r, 1);
       // The gates, where the roads leave: a chicane, a nest, a tower.
       for (const [id, s, side] of [['dock', 40, 1], ['town', 40, 1], ['front', 40, -1], ['log', 40, 1], ['pass', 40, -1], ['root', 60, -1]]) { const p = onTrack(id, s, 9.5), q = onTrack(id, s + 16, -9.5), t = onTrack(id, s + 6, 17 * side), b = onTrack(id, s + 24, 14 * side); for (const c of [p, q]) { const dx = Math.cos(c.yaw) * 6, dz = -Math.sin(c.yaw) * 6, e = c === p ? -1 : 1; S.berm(c.x, c.z, c.x + dx * e, c.z + dz * e, 1.8); } S.watch(t.x, t.z, 7); S.nest(b.x, b.z, 2.6, b.yaw); }
+      S.done(G, { panel: 4 });
+    },
+    // ---- The yard of the Origin, in Camp Axiom: what the first mission is fought over. It has its own dice, so nothing else in the camp moves. ----
+    G => {
+      const S = new Post(120, 24, -30, OWN, 71), K = S.k, U2 = 17, white = '#c4c1b4';
+      // The axes, and the unit circle round them, painted on the ground.
+      decal(G, 120, 24.02, -30, 44, 44, 0, (g, w) => {
+        const c = w / 2, m = w / 44, r = U2 * m, line = (a, b, d, e, l) => { g.lineWidth = l; g.beginPath(); g.moveTo(a, b); g.lineTo(d, e); g.stroke(); }; g.strokeStyle = g.fillStyle = white; g.lineWidth = 0.34 * m; g.beginPath(); g.arc(c, c, r, 0, TAU); g.stroke(); line(c - 21 * m, c, c + 20.4 * m, c, 0.26 * m); line(c, c + 21 * m, c, c - 20.4 * m, 0.26 * m);
+        for (const [x, y, q] of [[c + 21.4 * m, c, 0], [c, c - 21.4 * m, -Math.PI / 2]]) { g.save(); g.translate(x, y); g.rotate(q); g.beginPath(); g.moveTo(0, 0); g.lineTo(-1.5 * m, 0.62 * m); g.lineTo(-1.5 * m, -0.62 * m); g.fill(); g.restore(); }
+        for (let i = 0; i < 24; i++) { const a = i * TAU / 24, k = i % 6 ? i % 2 ? 0.5 : 0.9 : 1.5; line(c + Math.cos(a) * r, c + Math.sin(a) * r, c + Math.cos(a) * (r + k * m), c + Math.sin(a) * (r + k * m), 0.16 * m); }
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'italic 700 ' + 1.9 * m + 'px ' + MATH_FONT; for (const [s, x, y] of [['0', 18.2, 1.7], ['\u03c0/2', 2.3, -18.2], ['\u03c0', -18.2, 1.7], ['3\u03c0/2', 2.9, 18.2], ['x', 20.4, -1.6], ['y', -1.6, -20]]) g.fillText(s, c + x * m, c + y * m);
+      }, 1024);
+      // Baskets of earth at the four corners, low enough to shoot over; the way in is open on every side.
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { S.berm(a * 20.6, b * 11, a * 20.6, b * 21, 1.14, 1.3); S.berm(a * 11, b * 21, a * 19.6, b * 21, 1.14, 1.3); }
+      // Two towers, a lamp mast at each of the other corners, flags and the sign.
+      S.watch(26, -26, 6.4); S.watch(-26.5, 25, 6.4); for (const [x, z] of [[25.5, 25.5], [-26, -26]]) { S.mast(x, z, 10.5, 0.9); const q = Math.atan2(-x, -z); K.at(x, 10.7, z, k => { k.box(2.7, 0.16, 0.16, 0, 0, 0, HUE.steel, { edge: 0 }); for (const s of [-1, 0, 1]) { k.box(0.7, 0.52, 0.34, s * 0.9, 0.12, 0.2, '#30332c', { rx: 0.5, edge: 0.5 }); k.box(0.56, 0.38, 0.06, s * 0.9, 0.04, 0.4, '#ffe9c4', { rx: 0.5, glow: 0.9, edge: 0 }); } }, { ry: q }); }
+      S.flag(15, 24.5, 9, '#2f6db5'); S.flag(18, 24.5, 9, '#2f6db5'); S.sign(G, 'x = 0   y = 0', 24.6, 1.7, 9.4, 4.4, 1.2, 1.25); for (const s of [-1, 1]) K.box(0.12, 2.3, 0.12, 24.5 - s * 0.6, 1.15, 9.4 + s * 1.8, HUE.wood, { edge: 0 });
+      // The lane you wake up beside: tents, stores under a net, a truck that did not make it, cans and crates.
+      S.tent(80, 28, 8, 14, -2.6); S.tent(47, 46, 9, 15, 2.55, '#6d6b50'); S.tent(35, 38, 9, 15, 2.55); S.net(63, 34, 11, 9, 4); for (const [x, z, r] of [[61, 33, 0.2], [62.6, 33.4, 0.5], [61.6, 35.4, 1.2], [65.4, 35.6, 0], [66.2, 33, 0.7], [29, 13, 0.4], [30.6, 14.2, 1.1], [30, -9, 0.2]]) S.crate(x, z, r, 1);
+      S.box40(66, 0, -24, 1.35, '#6a6f58'); S.box40(69, 0, -29, 1.45, '#7a5a3e'); S.vat(84, 10, 2.1, 3.2, '#75785f'); S.truck(50, -21, 1.9, '#6b6b50', 0, true); S.truck(-36, 17, 2.7, '#6b6b50'); S.berm(38, -26, 47, -33, 1.5); S.berm(-30, -14, -30, -23, 1.14, 1.3);
+      for (const [x, z] of [[33, -19], [35.6, -14.6], [-24, -33], [-19.4, -35], [30, 21], [-32, 4], [-33.4, 8.4]]) S.trap(x, z); for (const [x, z, a] of [[44, 4.6, 1.75], [58, -1.6, 1.5], [-8, -36, 0.15], [10, 33, 3.1]]) S.bags(x, z, 5.2, a, 5);
       S.done(G, { panel: 4 });
     },
     // ---- River Dock ----
@@ -242,14 +278,11 @@ if (MAP.field) {
         k.slab([[-19, -125], [19, -125], [21.5, -96], [25, -60], [25, 24], [18, 92], [11, 124], [-11, 124], [-16, 96], [-22, 60], [-22, -100]], 1.2, 0, D - 0.6, 0, deck, { edge: 0.6 });
         for (const [x, z, w, d] of [[-11, -34, 13, 15], [-11, 58, 13, 15]]) k.box(w, 0.06, d, x, D + 0.02, z, '#4b5054', { edge: 0.8 }); // the lifts
         for (const x of [2.1, 3.9]) k.box(0.14, 0.05, 176, x, D + 0.03, 34, '#c9c9bf', { edge: 0 }); for (let i = 0; i < 15; i++) k.box(0.5, 0.05, 5, 3, D + 0.03, -48 + i * 12, '#d49a24', { edge: 0 }); k.box(0.3, 0.05, 236, 15, D + 0.03, -4, '#c9c9bf', { edge: 0 }); k.box(0.3, 0.05, 236, -4.6, D + 0.03, -4, '#c9c9bf', { edge: 0 }); for (let i = 0; i < 4; i++) k.box(24, 0.1, 0.12, 5, D + 0.06, -100 + i * 11, '#20211f', { edge: 0 }); k.box(9, 1.9, 0.3, 3, D + 0.72, -74, '#55595c', { rx: -0.5, edge: 0.4 });
-        // The island: bridge, funnel, mast and radar.
-        k.frus(7, 34, 6.4, 30, 8.4, -17, D, 12, grey, { edge: 0.6 }); k.frus(6.6, 15, 6.2, 13, 5.4, -17, D + 8.4, 18, grey, { edge: 0.6 }); k.box(7.4, 1.3, 13.6, -17, D + 11.6, 18, '#141c20', { edge: 0.6 }); k.box(6, 1.2, 10, -17, D + 14.4, 18, grey, { edge: 0.4 }); k.frus(5.4, 9, 4.4, 7, 9, -17, D + 8.4, 2, '#5f686e', { edge: 0.6 }); k.box(3.8, 0.6, 6, -17, D + 17.6, 2, '#17181a', { edge: 0 }); k.box(0.7, 13, 0.7, -17, D + 21, 16, HUE.steel, { edge: 0.3 }); for (const [y, w] of [[19, 7], [22.4, 5.2], [25.4, 3.4]]) k.box(0.3, 0.3, w, -17, D + y, 16, HUE.steel, { edge: 0 }); k.ball(1.9, -17, D + 16.8, 22.4, HUE.white, { detail: 2, edge: 0.4, sharp: 0.9999 }); k.ball(1.3, -17, D + 19, -1, HUE.white, { detail: 2, edge: 0.4, sharp: 0.9999 }); k.box(0.4, 2.2, 5, -17, D + 28.4, 16, '#8d979c', { edge: 0.4 }); k.box(0.3, 0.3, 0.3, -17, D + 30, 16, '#ff3b30', { glow: 1, edge: 0 });
         for (const [x, z] of [[-20, -112], [20, -108], [-15, 104], [17, 88]]) { k.cyl(1.2, 1, 1.3, 8, x, D + 0.2, z, '#5a6267', { edge: 0.4 }); k.box(0.9, 0.9, 1.6, x, D + 1.3, z, HUE.white, { edge: 0.4 }); k.cyl(0.14, 0.12, 2, 6, x, D + 1.4, z + 1.6, '#2b2b2a', { ax: 'z', edge: 0 }); } for (const s of [-1, 1]) for (let i = 0; i < 9; i++) k.box(0.2, 2.4, 6, s * 16.9, 8.4, -92 + i * 18, '#2a3034', { edge: 0.3 });
       }, { ry: Q });
-      const B = (a, b, w, h, d, y, o) => { const p = W(a, b); return addBox(S.x + p[0], S.z + p[1], y, y + h, w, d, Q, o); }; B(1, -34, 46, 1.6, 182, D - 1.6, { ref: null }).cat = true; B(0, 90, 32, 1.6, 68, D - 1.6).cat = true; B(0, -10, 32, 20, 226, -7); B(0, 112, 12, 20, 26, -7); B(-17, 12, 7, 14, 32, D); B(-17, 2, 5, 18, 9, D);
+      const B = (a, b, w, h, d, y, o) => { const p = W(a, b); return addBox(S.x + p[0], S.z + p[1], y, y + h, w, d, Q, o); }; B(1, -34, 46, 1.6, 182, D - 1.6, { ref: null }).cat = true; B(0, 90, 32, 1.6, 68, D - 1.6).cat = true; B(0, -10, 32, 20, 226, -7); B(0, 112, 12, 20, 26, -7);
       for (const [id, s] of [['e', -112], ['2.718', 100]]) { const p = W(3, s); decal(G, S.x + p[0], D, S.z + p[1], id === 'e' ? 16 : 18, id === 'e' ? 16 : 8, Q + (id === 'e' ? 0 : Math.PI), (g, w, h) => { g.fillStyle = '#c9c9bf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = (id === 'e' ? 'italic 800 ' : '800 ') + h * 0.9 + 'px ' + (id === 'e' ? MATH_FONT : UI_FONT); g.fillText(id, w / 2, h / 2, w * 0.96); }, 256); }
-      const park = L => L.map(([a, b, r]) => { const p = W(a, b); return [p[0], p[1], Q + r, D]; }); S.row(G, () => MODEL.jet(0x2b6fd6), park([[19, -92, -1.1], [19, -78, -1.1], [19, -64, -1.1], [20, -50, -1.1], [20, -36, -1.1], [-14, -92, 1.2]]), 1.9, [3, 3, 13]); S.row(G, () => MODEL.gunship(0x2b6fd6), park([[-14, -62, 0.4], [19, 24, -0.6]]), 1.6, [3, 2.4, 9]); S.done(G, { panel: 5, metal: 0.1, rough: 0.68, grit: 0.42 });
-      for (const [s, r] of [[-1, 0], [1, Math.PI]]) { const p = W(-17 - s * 3.78, 6); S.sign(G, 'e', p[0], D + 5.2, p[1], 4.6, 4.6, r, '#656e74', '#dfe2dc'); }
+      const park = L => L.map(([a, b, r]) => { const p = W(a, b); return [p[0], p[1], Q + r, D]; }); S.row(G, () => MODEL.jet(0x2b6fd6), park([[19, -92, -1.1], [19, -78, -1.1], [19, -64, -1.1], [20, -50, -1.1], [20, -36, -1.1], [-14, -92, 1.2]]), 1.9, [3, 3, 13]); S.row(G, () => MODEL.gunship(0x2b6fd6), park([[-14, -62, 0.4], [19, 24, -0.6]]), 1.6, [3, 2.4, 9]); S.row(G, () => MODEL.tower(0x2b6fd6), park([[-17, 12, 0]]), 0, [[0, 0, 0, 7, 15, 34.8], [0, 0, -10, 5, 17, 9]], 3); /* the island: bridge, funnel, mast and radar */ S.done(G, { panel: 5, metal: 0.1, rough: 0.68, grit: 0.42 });
       const own = L => L.map(([a, b, r]) => { const p = W(a, b); return [p[0], p[1], Q + r, 0]; }); S.row(G, () => MODEL.frigate(true), own([[-175, -190, 0.05], [190, 250, -0.06]]), 0, HULLS.frigate.H);
       // For the water: what it has to mirror, shade and foam around. [across, along, half width, half length, bottom, top, how much the bow narrows, how light]
       WORLD.hulls = []; const H = (a, b, L) => { const p = W(a, b); for (const [u, v, hw, hl, y0, y1, taper, tone] of L) { const c = S.turn(p[0], p[1], Q, u, v); WORLD.hulls.push({ x: S.x + c[0], z: S.z + c[1], yaw: Q, hw, hl, y0, y1, taper, tone }); } }; H(0, 0, [[0, 2, 17, 126, -7, 13.8, 0.8, 0.15], [1, -4, 22, 122, 13.6, 15, 0.5, 0.05], [-17, 11, 3.6, 17, 15, 28, 0, 0.15]]); for (const [a, b] of [[-175, -190], [190, 250]]) H(a, b, [[0, 0, 6, 46, -3, 5.4, 0.9, 0.13], [0, 11.5, 4.8, 6, 5, 14, 0, 0.13], [0, -13, 4.6, 12, 4, 10.6, 0, 0.13]]);

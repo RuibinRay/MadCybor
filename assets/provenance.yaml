@@ -21,6 +21,11 @@
   tool: "Five cars, their wheels and a driver from OVERCLOCK GP: Blender 5.3, modelled by overclock-gp/blender/build_cars.py, packed by tools/pack_assets.js"
   date: 2026-12-24
   ships: true
+- path: assets/machines.js
+  origin: code
+  tool: "Fifteen machines, eight weapons, gloved hands, a gun mount and a ship's tower, all invented for this game: Blender 5.3, modelled by blender/machines.py, nullkit.py and weapons.py (run by blender/build_war.py), packed by tools/pack_war.js"
+  date: 2026-12-26
+  ships: true
 - path: assets/kit.js
   origin: code
   tool: "Eleven street, roof and island pieces from OVERCLOCK GP: Blender 5.3, modelled by overclock-gp/blender/build_city.py and build_jungle.py, packed by tools/pack_assets.js"

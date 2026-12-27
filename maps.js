@@ -43,7 +43,7 @@ const FIELD = {
   // Bridges carry a road over the river: x, z (the middle), length along x, width, deck height. The one in the south is two decks side by side, an equals sign from the air.
   bridges: [{ x: -868, z: -900, l: 176, w: 10, y: 12 }, { x: -1040, z: 685, l: 184, w: 9, y: 12 }, { x: -1040, z: 699, l: 184, w: 9, y: 12 }],
   strips: [{ x: 60, z: -180, hl: 400, hw: 23 }, { x: 2700, z: 1010, hl: 360, hw: 21 }], // runways: middle, half length, half width
-  aprons: [[-70, -274, 215, 48], [300, -60, 74, 42], [-1040, 160, 52, 62], [0, 46, 92, 56], [2620, 905, 190, 46], [2940, 1130, 80, 52]], // paved yards: middle, half width, half depth
+  aprons: [[-70, -274, 215, 48], [300, -60, 74, 42], [-1040, 160, 52, 62], [0, 46, 92, 56], [2620, 905, 190, 46], [2940, 1130, 80, 52], [120, -30, 22, 22], [184, -30, 42, 3.6], [216, 6, 3.6, 32.4]], // paved yards: middle, half width, half depth
   scars: [[1300, -500, 420, 1], [890, 330, 440, 1], [2290, 1310, 260, 0.45], [1560, 850, 400, 0.75], [2700, 1000, 580, 0.55], [-1900, -900, 230, 0.7], [-1160, 2800, 190, 0.8], [-1345, 1020, 170, 0.6], [260, 2780, 460, 0.6]], // where the ground is torn up by the fighting: x, z, how far, how badly
   // The river: x, z, half its width. It starts as a lake between the peaks and ends in a delta with two side arms.
   rivers: [

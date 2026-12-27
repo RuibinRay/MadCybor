@@ -8,7 +8,7 @@ This is a game, not military training. The places, groups, machines, weapons, re
 
 ## Play
 
-**Play it online: https://ruibinray.github.io/MadCybor/** (the first visit downloads about 2 MB)
+**Play it online: https://ruibinray.github.io/MadCybor/** (the first visit downloads about 3.6 MB)
 
 Or download the folder and open `index.html` in a browser (Chrome or Edge). There's nothing to install and no server: it runs offline.
 
@@ -35,7 +35,7 @@ Or download the folder and open `index.html` in a browser (Chrome or Edge). Ther
 
 On a phone, turn it sideways: the left thumb moves, the right thumb looks, and the buttons are on the right. Tap the radar to change how far it looks. If a car or the tank is stuck, RESET puts it back on level ground. The controller and the phone buttons have not been tried on real devices yet.
 
-GRAPHICS starts on AUTO, which lowers the picture quality by itself on a slow computer. If the game still runs slow, open SETTINGS and set GRAPHICS to MEDIUM or LOW. SETTINGS also has LOOK SPEED, for mouse, stick and finger, and TOUCH BUTTONS, to show the phone buttons always or never.
+GRAPHICS starts on AUTO, which lowers the picture quality by itself on a slow computer. If the game still runs slow, open SETTINGS and set GRAPHICS to MEDIUM or LOW. SETTINGS also has VIEW ANGLE, to see more or less to the sides, LOOK SPEED, for mouse, stick and finger, and TOUCH BUTTONS, to show the phone buttons always or never.
 
 ## What is in it
 
@@ -70,6 +70,7 @@ By day you look for material and blueprints, and build weapons, turrets and wall
 - **Radar and missiles:** hills and flying low hide things from the radar. There are three kinds of missiles, each good for something else.
 - **Open Range:** every machine and every base, with no marks. Press Tab to travel.
 - **Seven kinds of machines and your own feet:** three street cars, a tank, a boat, a propeller plane, a jet, a gunship and a drone, plus eight hand weapons.
+- **Shooting and driving you can feel:** weapons kick back and are reloaded step by step, shots throw up dust and sparks and leave holes, missiles leave smoke behind them, cars change gear and throw sparks when they scrape a wall.
 - **The maths on the screen:** each machine shows the formula it moves by, with your own live numbers in it.
 - **The Lab:** marks become credits, and credits buy upgrades, cars and paint.
 
@@ -77,4 +78,4 @@ The enemy is NULL, a rogue simulation.
 
 ## How it is made
 
-Plain JavaScript with three.js (`vendor/three.js`, MIT licence), without a build step. Every tuning value is in `config.js`. The land of the second map is invented: `tools/make_field.js` works out its heights from the shape in `maps.js`, with no real map data. Textures, light, sound and most machines are made by the code while the game loads. The street cars, some street and roof pieces, building fronts and adverts come from [OVERCLOCK GP](https://github.com/RuibinRay/OverClock). `assets/provenance.yaml` lists where each file came from.
+Plain JavaScript with three.js (`vendor/three.js`, MIT licence), without a build step. Every tuning value is in `config.js`. The land of the second map is invented: `tools/make_field.js` works out its heights from the shape in `maps.js`, with no real map data. The war machines and the hand weapons are invented designs, modelled in Blender by the scripts in `blender/` and packed by `tools/pack_war.js`. Textures, light, sound, buildings and NULL's biggest machines are made by the code while the game loads. The street cars, some street and roof pieces, building fronts and adverts come from [OVERCLOCK GP](https://github.com/RuibinRay/OverClock). `assets/provenance.yaml` lists where each file came from.

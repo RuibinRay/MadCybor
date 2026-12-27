@@ -28,6 +28,42 @@ void face(vec3 at, float size, float turn, float cell, float ground) { // a squa
   vK.y = (at.y + q.x * viewMatrix[1][0] + q.y * viewMatrix[1][1] - ground) / max(0.4, size * 0.7); vK.z = 1.0 - exp(-uFogD * length(p.xyz)); vC.a *= smoothstep(0.25, 1.0, -p.z / max(1.2, size * 0.8)) * mix(0.07, 1.0, smoothstep(8.0, 30.0, -p.z)); /* thin close to the eye, so that a hit never hides the fight */ gl_Position = projectionMatrix * p;
 }`;
 
+/** The smoke behind a missile: one ribbon for each, turned to the eye. It is laid down as the missile flies, then widens, drifts and thins out. */
+const TRAILS = {
+  N: 22, S: 64, L: [], now: 0, o: null, live: 0,
+  init(G, u) {
+    const N = this.N, S = this.S, n = N * S * 2, g = this.g = new THREE.BufferGeometry(), A = (k, name) => { const a = new THREE.BufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }, I = new Uint16Array(N * (S - 1) * 6); this.aP = A(3, 'position'); this.aD = A(3, 'aDir'); this.aI = A(4, 'aInf'); let q = 0;
+    for (let r = 0; r < N; r++) { for (let i = 0; i < S - 1; i++) { const v = (r * S + i) * 2; I.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], q); q += 6; } this.L.push({ s: null, key: null, end: -99, n: 0, d: 0, seed: r * 1.7 }); } g.setIndex(new THREE.BufferAttribute(I, 1)); this.aI.array.fill(-999);
+    this.u = { uNow: { value: 0 }, uLife: { value: 3 }, uGrain: U.uGrain, uSunL: u.uSunL, uAmb: u.uAmb, uAmbD: u.uAmbD, uSkyL: u.uSkyL, uFogD: u.uFogD, uBlow: u.uBlow };
+    const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: `attribute vec3 aDir; attribute vec4 aInf; uniform float uNow, uLife, uFogD; uniform vec2 uBlow; varying vec4 vT; varying vec2 vF;
+void main() { // aInf: when it was laid down, which side, metres along the trail, seed
+  float age = uNow - aInf.x, t = clamp(age / max(uLife, 0.01), 0.0, 1.0), e = 1.0 - exp(-age * 0.9), a = aInf.z; vec3 p = position + vec3(uBlow.x, 0.16, uBlow.y) * age * 0.8 + e * 0.55 * vec3(sin(a * 0.11 + aInf.w), sin(a * 0.083 + aInf.w * 2.0 + 1.7), cos(a * 0.097 + aInf.w));
+  vec4 v = modelViewMatrix * vec4(p, 1.0); vec3 d = mat3(modelViewMatrix) * aDir, s = cross(d, normalize(v.xyz)); float l = length(s); s = l > 1e-4 ? s / l : vec3(1.0, 0.0, 0.0); float w0 = 0.13 + 1.05 * e, w = max(w0, -v.z * 0.0012);
+  vT = vec4(aInf.y, a, smoothstep(0.0, 0.05, age) * pow(1.0 - t, 1.5) * step(age, uLife) * mix(0.8, 0.5, e) * (w0 / w) * smoothstep(0.02, 0.16, l) * smoothstep(1.5, 7.0, -v.z), aInf.w); vF = vec2(1.0 - exp(-uFogD * length(v.xyz)), e); v.xyz += s * aInf.y * w; gl_Position = projectionMatrix * v;
+}`, fragmentShader: `uniform sampler2D uGrain; uniform vec3 uSunL, uAmb, uAmbD, uSkyL; varying vec4 vT; varying vec2 vF;
+void main() { // thick in the middle, ragged at the sides
+  float n = texture2D(uGrain, vec2(vT.y * 0.021, vT.x * 0.09 + vT.w)).r * 0.65 + texture2D(uGrain, vec2(vT.y * 0.083, vT.x * 0.21 + vT.w * 3.0)).r * 0.35, x = abs(vT.x), a = vT.z * smoothstep(1.0, 0.25 + 0.2 * n, x + (n - 0.45) * (0.5 + 0.7 * vF.y)); if (a < 0.004) discard;
+  vec3 c = vec3(0.76) * (mix(uAmbD, uAmb, 0.62 + 0.2 * n) + uSunL * (0.24 + 0.3 * n) * (1.0 - 0.45 * x)); c = mix(c, uSkyL, vF.x); gl_FragColor = vec4(c * a, a);
+}` }); this.o = new THREE.Mesh(g, m); this.o.frustumCulled = false; this.o.renderOrder = 4; this.o.visible = false; G.add(this.o);
+  },
+  /** Puts down one more point behind the missile s. */
+  add(s) {
+    if (!this.o || !(tune.trail_time > 0)) return; let r = s.rib; if (!r || r.key !== s.c0) { r = this.L[0]; for (const q of this.L) if (q.end < r.end) r = q; r.s = s; r.key = s.c0; r.n = 0; r.d = 0; s.rib = r; const i0 = this.L.indexOf(r) * this.S * 2; for (let i = 0; i < this.S * 2; i++) this.aI.array[(i0 + i) * 4] = -999; }
+    const i0 = this.L.indexOf(r) * this.S * 2, S = this.S; if (r.n >= S) { for (const a of [this.aP, this.aD, this.aI]) { const k = a.itemSize, b = i0 * k; a.array.copyWithin(b, b + 2 * k, b + S * 2 * k); } r.n = S - 1; } r.n++; r.end = this.now; this.head(r, i0, s);
+  },
+  /** The newest point stays at the missile's tail. */
+  head(r, i0, s) {
+    const l = Math.hypot(s.vx, s.vy, s.vz) || 1, dx = s.vx / l, dy = s.vy / l, dz = s.vz / l, x = s.x - dx, y = s.y - dy, z = s.z - dz, P = this.aP.array, D = this.aD.array, Q = this.aI.array, i = r.n - 1; if (i > 0) { const b = (i0 + (i - 1) * 2) * 3; r.d = Q[(i0 + (i - 1) * 2) * 4 + 2] + Math.hypot(x - P[b], y - P[b + 1], z - P[b + 2]); }
+    for (let k = 0; k < 2; k++) { const v = i0 + i * 2 + k; P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z; D[v * 3] = dx; D[v * 3 + 1] = dy; D[v * 3 + 2] = dz; Q[v * 4] = this.now; Q[v * 4 + 1] = k * 2 - 1; Q[v * 4 + 2] = r.d; Q[v * 4 + 3] = r.seed; }
+    for (let q = i + 1; q < this.S; q++) for (let k = 0; k < 2; k++) { const v = i0 + q * 2 + k; P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z; Q[v * 4] = -999; } // what is not used yet lies folded up at the end
+  },
+  step(dt) {
+    if (!this.o) return; this.now += dt; let any = false; for (let j = 0; j < this.N; j++) { const r = this.L[j]; if (!r.key || this.now - r.end > tune.trail_time) { r.key = null; continue; } any = true; if (r.s.on && r.s.c0 === r.key) { r.end = this.now; this.head(r, j * this.S * 2, r.s); } }
+    this.o.visible = any; if (any) { this.u.uNow.value = this.now; this.u.uLife.value = tune.trail_time; this.aP.needsUpdate = this.aD.needsUpdate = this.aI.needsUpdate = true; }
+  },
+  clear() { for (const r of this.L) { r.key = null; r.end = -99; } if (this.o) { this.aI.array.fill(-999); this.o.visible = false; } },
+};
+
 const AIR = {
   N: 460, NC: 30, SM: 20, FL: 6, ready: false, P: [], h: 0, list: [], cols: [], war: [], warT: 5, k: { snow: 0, rain: 0, blow: 0 }, now: { snow: 0, rain: 0, blow: 0 }, boltT: 9, bits: [], burning: [], amb: null, chirpT: 3, vx: 0, vy: 0, vz: 0,
 
@@ -48,6 +84,7 @@ const AIR = {
     const mat = v => new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: 'uniform float uFogD, uTime; uniform vec2 uBlow; varying vec2 vUv, vRot; varying vec4 vC; varying vec3 vK;\n' + v, fragmentShader: GLSL_PUFF_F });
     // Loose puffs: moved here, sorted far to near, drawn in one go.
     { const g = quad(), n = this.N; this.iA = I(n, 4); this.iB = I(n, 4); this.iC = I(n, 4); g.setAttribute('iA', this.iA); g.setAttribute('iB', this.iB); g.setAttribute('iC', this.iC); g.instanceCount = 0; for (let i = 0; i < n; i++) this.P.push({ on: false }); this.o = new THREE.Mesh(g, mat('attribute vec4 iA, iB, iC;' + GLSL_PUFF_V + 'void main() { vC = iB; vK.x = iC.z; face(iA.xyz, iA.w, iC.x, iC.y, iC.w); }')); this.o.frustumCulled = false; this.o.renderOrder = 4; G.add(this.o); }
+    TRAILS.init(G, u);
     // Standing columns of smoke with fire at the foot: the graphics card moves them by the clock alone.
     { const g = quad(), n = this.NC * (this.SM + this.FL); this.cA = I(n, 4); this.cB = I(n, 4); this.cC = I(n, 4); g.setAttribute('iA', this.cA); g.setAttribute('iB', this.cB); g.setAttribute('iC', this.cC); g.instanceCount = 0;
       this.co = new THREE.Mesh(g, mat('attribute vec4 iA, iB, iC;' + GLSL_PUFF_V + `
@@ -133,19 +170,19 @@ void main() { float k = 0.8 + 0.4 * aR.w; vec3 o = aR.xyz * uBox + uFall * (uT *
     else if (o.k === 'dart') for (let i = 0; i < 5; i++) this.puff('trail', o.x - o.dx * i * 0.5, o.y - o.dy * i * 0.5, o.z - o.dz * i * 0.5, -o.dx * 8 * vr() + (vr() - 0.5) * 3, (vr() - 0.5) * 2, -o.dz * 8 * vr() + (vr() - 0.5) * 3, 0.5 + 0.4 * vr(), 0.9 + 0.5 * vr());
   },
   /** A bullet strikes the ground, a wall or a tree: grit flies and a little dust hangs. */
-  hit(x, y, z, nx, ny, nz) {
-    const e = GFX.cam.position, d = Math.hypot(x - e.x, y - e.y, z - e.z); if (!this.ready || d > 240) return; const c = EARTH[REG.kind(x, z)], q = clamp(d / 7, 0.4, 1);
+  hit(x, y, z, nx, ny, nz, wall) {
+    const e = GFX.cam.position, d = Math.hypot(x - e.x, y - e.y, z - e.z); if (!this.ready || d > 240) return; const c = wall ? [0.4, 0.38, 0.34] : EARTH[REG.kind(x, z)], q = clamp(d / 7, 0.4, 1);
     for (let i = 0; i < 2; i++) this.puff('dust', x + nx * 0.1, y + ny * 0.1, z + nz * 0.1, nx * 2.6 + (vr() - 0.5) * 1.6, ny * 2.6 + 0.4 + (vr() - 0.5), nz * 2.6 + (vr() - 0.5) * 1.6, (0.12 + 0.1 * vr()) * q, 0.45 + 0.4 * vr());
-    for (let i = 0; i < 3; i++) this.bit(x, y, z, nx * 3 + (vr() - 0.5) * 4, ny * 3 + 1 + vr() * 3, nz * 3 + (vr() - 0.5) * 4, 0.018 + 0.025 * vr(), [c[0] * 0.7, c[1] * 0.7, c[2] * 0.7], 0.9); FX.spark(x, y, z, nx * 5, ny * 5 + 1, nz * 5, 0.09, FX_HOT, { size: 0.09, grav: 4 });
+    for (let i = 0; i < 3; i++) this.bit(x, y, z, nx * 3 + (vr() - 0.5) * 4, ny * 3 + 1 + vr() * 3, nz * 3 + (vr() - 0.5) * 4, 0.006 + 0.011 * vr(), [c[0] * 0.7, c[1] * 0.7, c[2] * 0.7], 0.9); FX.spark(x, y, z, nx * 5, ny * 5 + 1, nz * 5, 0.09, FX_HOT, { size: 0.09, grav: 4 });
   },
   /** Smoke behind a missile in flight. */
-  trail(s) { this.add(s.x, s.y, s.z, (vr() - 0.5) * 0.8, (vr() - 0.5) * 0.8, (vr() - 0.5) * 0.8, 0.28, 0.85, 1.25 + 0.4 * vr(), 0.74, 0.74, 0.75, 0.5, s.t < 0.3 ? 0.5 : 0, 0.5, 0.3); },
-  clear() { for (const p of this.P) p.on = false; for (const b of this.bits) b.on = false; this.burning.length = 0; if (!this.ready) return; this.cols.forEach((c, i) => { if (c.keep) return; c.t1 = -1; for (let q = 0; q < this.SM + this.FL; q++) this.cC.setY(i * (this.SM + this.FL) + q, -1); }); this.cC.needsUpdate = true; this.mp.fill(-9999); this.mg.attributes.position.needsUpdate = true; },
+  trail(s) { s.puffN = (s.puffN || 0) + 1; if (s.puffN % 2 === 0) TRAILS.add(s); if (s.t > 0.35 && s.puffN % 3) return; this.add(s.x, s.y, s.z, (vr() - 0.5) * 0.8, (vr() - 0.5) * 0.8, (vr() - 0.5) * 0.8, 0.28, 0.85, 1.25 + 0.4 * vr(), 0.74, 0.74, 0.75, 0.5, s.t < 0.3 ? 0.5 : 0, 0.5, 0.3); },
+  clear() { for (const p of this.P) p.on = false; TRAILS.clear(); for (const b of this.bits) b.on = false; this.burning.length = 0; if (!this.ready) return; this.cols.forEach((c, i) => { if (c.keep) return; c.t1 = -1; for (let q = 0; q < this.SM + this.FL; q++) this.cC.setY(i * (this.SM + this.FL) + q, -1); }); this.cC.needsUpdate = true; this.mp.fill(-9999); this.mg.attributes.position.needsUpdate = true; },
 
   // ---- Every step and every frame ----
   /** Moves what flies. Called with the game's own clock, so that a pause holds it still. */
   step(dt) {
-    if (!this.ready || !(dt > 0)) return; dt = Math.min(dt, 0.1); const wx = this.u.uBlow.value.x * 2.2, wz = this.u.uBlow.value.y * 2.2;
+    if (!this.ready || !(dt > 0)) return; dt = Math.min(dt, 0.1); TRAILS.step(dt); const wx = this.u.uBlow.value.x * 2.2, wz = this.u.uBlow.value.y * 2.2;
     for (const p of this.P) { if (!p.on) continue; p.t += dt; if (p.t >= p.l) { p.on = false; continue; } const k = Math.exp(-p.d * dt); p.vx = p.vx * k + wx * (1 - k); p.vz = p.vz * k + wz * (1 - k); p.vy = p.vy * k + p.f * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.s += p.g * dt * (1 - 0.6 * p.t / p.l); p.q += p.w * dt; }
     for (const b of this.bits) { if (!b.on) continue; b.t -= dt; if (b.t <= 0) { b.on = false; continue; } if (b.w === 0) continue; b.vy -= 12 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.w * dt; b.q += b.w * 0.7 * dt; const g = heightAt(b.x, b.z); if (b.y < g + b.s * 0.4) { b.y = g + b.s * 0.4; if (b.vy < -4) { b.vy *= -0.32; b.vx *= 0.55; b.vz *= 0.55; b.w *= 0.5; } else { b.w = 0; b.vx = b.vz = b.vy = 0; } } }
     for (let i = this.burning.length - 1; i >= 0; i--) { const b = this.burning[i]; b.t += dt; b.vy -= 11 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.e -= dt; if (b.e <= 0) { b.e = 0.045; this.add(b.x, b.y, b.z, b.vx * 0.15, b.vy * 0.15 + 0.6, b.vz * 0.15, 0.3, 0.9, 1.3, 0.12, 0.115, 0.11, 0.65, 1.1, 1.2, 1.2); } if (b.y < Math.max(heightAt(b.x, b.z), 0) || b.t > 7) { this.burning.splice(i, 1); for (let q = 0; q < 4; q++) this.puff(heightAt(b.x, b.z) < 0 ? 'spray' : 'dust', b.x, b.y + 0.3, b.z, (vr() - 0.5) * 6, 1 + vr() * 2, (vr() - 0.5) * 6, 0.6, 1); } }

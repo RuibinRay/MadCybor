@@ -9,7 +9,9 @@ window.CONFIG = {
   volume: { value: 0.55, min: 0, max: 1, step: 0.05 },
   music_volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
   sfx_volume: { value: 0.8, min: 0, max: 1, step: 0.05 },
+  wind_volume: { value: 1, min: 0, max: 3, step: 0.1 }, // the air that rushes by, and the ground under the wheels
   mouse_sens: { value: 1, min: 0.2, max: 3, step: 0.1 },
+  view_angle: { value: 1, min: 0.8, max: 1.3, step: 0.05 }, // how wide you see, times what each machine has of its own
   gravity: { value: 18, min: 8, max: 30, step: 0.5 }, // m/s2, for cars, shells and jumps
 
   // Street cars. Speeds in m/s, accelerations in m/s2, turns in radians a second.
@@ -19,6 +21,8 @@ window.CONFIG = {
   car_turn: { value: 2.05, min: 1, max: 4, step: 0.05 },
   car_grip: { value: 6.2, min: 1, max: 14, step: 0.2 }, // how fast sideways speed dies
   car_slide_grip: { value: 1.5, min: 0.3, max: 6, step: 0.1 }, // the same with the handbrake on
+  car_rattle: { value: 1, min: 0, max: 3, step: 0.1 }, // how much a car or a tank shakes on rough ground
+  car_pull: { value: 1, min: 0, max: 3, step: 0.1 }, // how far the camera falls back when you speed up, and closes in when you brake
   wall_turn: { value: 1, min: 0, max: 3, step: 0.1 }, // how hard a wall turns a machine's nose along it
   car_boost: { value: 1.45, min: 1, max: 2.5, step: 0.05 },
   boost_time: { value: 3.2, min: 1, max: 8, step: 0.2 }, // seconds in a full tank
@@ -355,6 +359,25 @@ window.CONFIG = {
   headlights: { value: 40, min: 0, max: 160, step: 2 }, // and from a machine
   lamp_light: { value: 90, min: 0, max: 400, step: 5 }, // from the nearest street lamp
   foe_glow: { value: 0.7, min: 0, max: 2, step: 0.05 }, // how brightly enemies glow when they are far away
+  supply_size: { value: 1, min: 0.4, max: 3, step: 0.1 }, // second map: the boxes a beaten enemy leaves; 1 is about half a metre wide
+  supply_air: { value: 2.4, min: 1, max: 6, step: 0.1 }, // how much larger one is that hangs from its parachute
+  supply_glow: { value: 0.3, min: 0, max: 2, step: 0.05 }, // the light round it by day; more at night
+  far_make: { value: 75, min: 20, max: 400, step: 5 }, // metres at which a machine changes to its light make, with fewer parts
+  // How the weapon in your hands moves
+  recoil_spring: { value: 420, min: 80, max: 1200, step: 10 },
+  recoil_damp: { value: 25, min: 4, max: 80, step: 1 },
+  recoil_back: { value: 2.3, min: 0, max: 8, step: 0.1 },
+  recoil_rise: { value: 3.2, min: 0, max: 12, step: 0.1 },
+  recoil_side: { value: 1.6, min: 0, max: 8, step: 0.1 },
+  flash_size: { value: 1, min: 0, max: 3, step: 0.05 },
+  reload_tilt: { value: 0.52, min: 0, max: 1.4, step: 0.02 },
+  reload_nose: { value: 0.2, min: -0.8, max: 0.8, step: 0.02 },
+  reload_lift: { value: 0.03, min: -0.2, max: 0.2, step: 0.005 },
+  sprint_turn: { value: 0.72, min: -1.4, max: 1.4, step: 0.02 },
+  throw_wait: { value: 0.16, min: 0, max: 0.4, step: 0.01 }, // seconds from the key to the grenade leaving your hand
+  hole_size: { value: 1, min: 0, max: 3, step: 0.1 }, // the marks that shots leave on walls
+  trail_time: { value: 3, min: 0, max: 8, step: 0.2 }, // seconds that the smoke behind a missile hangs in the air
+  spark_streak: { value: 0.03, min: 0, max: 0.1, step: 0.005 }, // seconds of its flight that a spark is seen as
   eye_adapt: { value: 0.75, min: 0, max: 3, step: 0.05 }, // how much lighter deep shade under trees gets once your eyes are used to it
   bloom: { value: 0.42, min: 0, max: 1.5, step: 0.02 },
   fog: { value: 1, min: 0, max: 3, step: 0.05 },
